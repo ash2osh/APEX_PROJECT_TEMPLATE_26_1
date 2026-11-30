@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "coreCommit": "1093ffd4f89a68c0bd5757f81126dcf9d71e64be",
+  "coreCommit": "1bf6214639637030090fd90d86c1522412d69400",
   "files": [
     {
       "path": "scripts/backup_db.ps1",
@@ -354,7 +354,7 @@
     },
     {
       "path": "scripts/workflow_skills.py",
-      "sha256": "a58ae44474b588cf0152e9f334ddb45a4e629d463b3f27bea2346a69dbf79b6b",
+      "sha256": "e6f341c7504bf72539a192773ee290f1417883b93907c63232ff6ffe4b44be25",
       "executable": false
     },
     {
