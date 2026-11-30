@@ -188,6 +188,7 @@ A run can fail halfway: `01-ddl/001-create.sql` creates a table, `01-ddl/002-add
 - **After a successful run** the partial record is removed and its steps are written to `state/<env>.json`. Commit the removal if the partial record was committed (commit it when a teammate may finish the run).
 - **Old records.** The plan shows the age of the partial record. A record older than 7 days gets a `WARNING`: confirm the target still holds the finished files before using `--resume`.
 - **Refused:** `--resume` with no partial record, `--resume --full`, `--resume --env prod`, and `--resume` when the partial record names another database (see Per-environment state). Production always runs the whole bundle; a failed production run prints which files finished in its output and report.
+- **Interrupted runs.** Ctrl-C, SIGTERM or SIGHUP during a DEV or staging run records the finished `01-ddl` files too, including those of the interrupted SQLcl session, writes the report and exits 130. `kill -9` or a power cut records nothing: check the target before running again.
 
 ### Run output
 
