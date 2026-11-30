@@ -376,8 +376,8 @@ releases/2026-11-24-order-fixes/
 4. **Execute zero-prompt:** `scripts/team.sh release run <bundle> --env <dev|staging|prod> --confirm-target <db_unique_name>`
    requires `--confirm-target` matching live `DB_UNIQUE_NAME` with **zero stdin
    prompts**, backs up existing touched objects into `scratch/backups/`,
-   applies `01-ddl/` -> `02-code/` -> `03-ords/` in phase order (1 session for
-   single-schema bundles; consecutive same-schema batches for multi-schema),
+   applies `01-ddl/` -> `02-code/` -> `03-ords/` in phase order (1 apply session
+   for single-schema bundles, after a read-only baseline session; consecutive same-schema batches for multi-schema),
    checks before/after invalid objects (failing only on *new* invalids), runs
    `04-verify/`, deploys listed `apps` via `scripts/deploy.sh --yes --confirm-target`,
    writes a markdown report to `scratch/release-reports/`, and locks `release.json`
