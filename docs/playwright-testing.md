@@ -19,26 +19,34 @@ browser rules.
 
        uv run --with playwright python -m scratch.acceptance
 
-4. Check the exact DEV origin (scheme, host, and port), app identity, and
-   expected login destination against trusted configuration before login.
-   Verify redirects and stop on an unexpected destination before filling
-   credentials or submitting a form. Keep staging and production out of
-   the allowed targets. Use disposable test records and agreed cleanup
-   steps for authorized mutations.
+4. Set `APEX_DEV_ORIGINS` to the DEV origin(s), for example
+   `https://dev.example.com`. The helper refuses any other origin, and any
+   host named prod, production, stage, staging, uat or qa, even if it is
+   listed. Check the app identity and expected login destination before
+   login. Call `assert_dev_origin(page.url, allowed_dev_origins())` before
+   filling credentials and again after every redirect; stop on an unexpected
+   destination before filling credentials or submitting a form. Use
+   disposable test records and agreed cleanup steps for authorized mutations.
 
 ## Script pattern
 
 ```python
 from playwright.sync_api import sync_playwright
 
-from tools.playwright_acceptance import launch_headless_chrome, new_isolated_context
+from tools.playwright_acceptance import (
+    allowed_dev_origins, assert_dev_origin, launch_headless_chrome, new_isolated_context,
+)
 
+START_URL = "https://dev.example.com/ords/f?p=101:1"  # the DEV page to test, from your own configuration
+origins = allowed_dev_origins()
 with sync_playwright() as playwright:
     with launch_headless_chrome(playwright) as browser:
         with new_isolated_context(browser) as requester, new_isolated_context(browser) as reviewer:
             requester_page = requester.new_page()
             reviewer_page = reviewer.new_page()
-            # Verify the DEV target before signing each role in on its own page.
+            # Check the DEV origin before signing each role in on its own page.
+            requester_page.goto(START_URL)
+            assert_dev_origin(requester_page.url, origins)
 ```
 
 Log each role in inside its own context. Verify the expected workflow

@@ -76,6 +76,49 @@ class PlaywrightTestingTests(unittest.TestCase):
             acceptance.new_isolated_context(browser, storage_state="saved.json")
         self.assertEqual(2, browser.new_context.call_count)
 
+    def test_dev_origin_is_normalised_and_compared_exactly(self):
+        self.assertEqual("https://dev.example.com", acceptance.origin_of("HTTPS://Dev.Example.com:443/ords/f?p=1"))
+        self.assertEqual("http://dev.example.com:8080", acceptance.origin_of("http://dev.example.com:8080/x"))
+        origins = acceptance.allowed_dev_origins({"APEX_DEV_ORIGINS": "https://dev.example.com, http://localhost:8080"})
+        self.assertEqual(frozenset({"https://dev.example.com", "http://localhost:8080"}), origins)
+        acceptance.assert_dev_origin("https://dev.example.com/ords/f?p=1:2:987", origins)
+        for url in (
+            "http://dev.example.com/ords",           # scheme differs
+            "https://dev.example.com:8443/ords",      # port differs
+            "https://evil.example.com/ords",          # other host
+            "https://dev.example.com.attacker.test/",  # suffix trick
+            "https://login.microsoftonline.com/x",     # identity provider not on the list
+        ):
+            with self.subTest(url=url), self.assertRaises(PermissionError):
+                acceptance.assert_dev_origin(url, origins)
+
+    def test_missing_or_non_dev_origin_configuration_is_refused(self):
+        for value in ("", " , ", "ftp://dev.example.com", "dev.example.com"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                acceptance.allowed_dev_origins({"APEX_DEV_ORIGINS": value})
+        for host in ("https://prod.example.com", "https://apex-staging.example.com", "https://uat-1.example.com",
+                     "https://stage.example.com:8080", "https://qa.example.com"):
+            with self.subTest(host=host), self.assertRaises(ValueError):
+                acceptance.allowed_dev_origins({"APEX_DEV_ORIGINS": host})
+        # A host that merely contains the letters is not a non-DEV label.
+        self.assertEqual(
+            frozenset({"https://quality-dev.example.com", "https://dev.staffing.example.com"}),
+            acceptance.allowed_dev_origins({"APEX_DEV_ORIGINS": "https://quality-dev.example.com,https://dev.staffing.example.com"}),
+        )
+
+    def test_a_non_dev_host_is_refused_even_when_it_was_allowed_in_the_list(self):
+        with self.assertRaisesRegex(PermissionError, "non-DEV system"):
+            acceptance.assert_dev_origin("https://prod.example.com/", frozenset({"https://prod.example.com"}))
+
+    def test_cookie_strings_in_any_form_are_flagged_without_echoing_them(self):
+        for text in ("Cookie: ASP=1", "set-cookie: a=b", "cookie=ASP123", '"Cookie": "x"'):
+            with self.subTest(text=text):
+                self.assertIn("cookie header", acceptance.find_secret_leaks(text))
+        self.assertEqual([], acceptance.find_secret_leaks("the cookies policy page"))
+        with self.assertRaisesRegex(AssertionError, "^Unsafe output: cookie header$") as raised:
+            acceptance.assert_sanitized("cookie=ASP123")
+        self.assertNotIn("ASP123", str(raised.exception))
+
     def test_skills_are_mirrored_and_guide_is_cross_linked(self):
         guide = ROOT / "docs/playwright-testing.md"
         skills = [

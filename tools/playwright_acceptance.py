@@ -9,6 +9,7 @@ import re
 import shutil
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 _COLON = r"(?::|%3a)"
 _SESSION = re.compile(
@@ -19,7 +20,52 @@ _SESSION = re.compile(
     rf")[0-9]+(?=$|{_COLON}|[\s&#?\"'<>,;/)\]}}])",
     re.IGNORECASE,
 )
-_COOKIE_HEADER = re.compile(r"""\b(?:set-cookie|cookie)["']?\s*:""", re.IGNORECASE)
+# `Cookie:`, `Set-Cookie:` and `cookie=` (a pasted cookie string) all count as a cookie header.
+_COOKIE_HEADER = re.compile(r"""\b(?:set-cookie|cookie)["']?\s*[:=]""", re.IGNORECASE)
+# Host labels that name a non-DEV system; refused even when the operator lists them.
+_NON_DEV_LABEL = re.compile(r"(?:^|[.-])(?:prod|production|stage|staging|uat|qa)(?:[.-]|$)", re.IGNORECASE)
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+DEV_ORIGINS_VARIABLE = "APEX_DEV_ORIGINS"
+
+
+def origin_of(url: str) -> str:
+    """scheme://host[:port] in lower case, with the default port left out. Path, query and credentials are dropped."""
+    parts = urlsplit(url)
+    scheme = parts.scheme.lower()
+    host = (parts.hostname or "").lower()
+    if scheme not in _DEFAULT_PORTS or not host:
+        raise ValueError("a DEV origin needs an http or https URL with a host")
+    try:
+        port = parts.port
+    except ValueError as error:
+        raise ValueError("the port in the DEV origin is not valid") from error
+    if port is None or port == _DEFAULT_PORTS[scheme]:
+        return f"{scheme}://{host}"
+    return f"{scheme}://{host}:{port}"
+
+
+def allowed_dev_origins(environ=None) -> frozenset[str]:
+    """The DEV origins this run may use, from APEX_DEV_ORIGINS (comma-separated URLs). Empty is an error."""
+    value = (os.environ if environ is None else environ).get(DEV_ORIGINS_VARIABLE, "")
+    origins = frozenset(origin_of(item.strip()) for item in value.split(",") if item.strip())
+    if not origins:
+        raise ValueError(f"set {DEV_ORIGINS_VARIABLE} to the DEV origin(s), for example https://dev.example.com")
+    for origin in origins:
+        if _NON_DEV_LABEL.search(urlsplit(origin).hostname or ""):
+            raise ValueError("a host label names a non-DEV system (prod, stage, uat or qa); refused")
+    return origins
+
+
+def assert_dev_origin(url: str, origins) -> None:
+    """Stop before credentials or a form when the page is not on an allowed DEV origin.
+
+    Call it on the start URL and again after every redirect. The error names the origin only, never the path or query.
+    """
+    origin = origin_of(url)
+    if origin not in origins:
+        raise PermissionError(f"{origin} is not an allowed DEV origin; stop before signing in")
+    if _NON_DEV_LABEL.search(urlsplit(origin).hostname or ""):
+        raise PermissionError(f"{origin} names a non-DEV system; stop before signing in")
 
 
 def find_system_chrome() -> str:
