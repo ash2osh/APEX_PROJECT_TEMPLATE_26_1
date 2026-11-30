@@ -85,6 +85,8 @@ Commands:
                                               What each environment holds of a bundle (offline; --live reads drift read-only)
   release adopt <bundle> --env <dev|staging> [--report <path>] [--commit <sha>] [--replace] [--dry-run] [--format text|json]
                                               Record what a bundle that ran before release state already holds (read-only; applies nothing)
+  release order [--env <dev|staging|prod>] [--write] [--format text|json]
+                                              Bundle order from after/supersedes (offline; --write rewrites releases/ORDER.txt)
   dev-test [--plan|--run|--report RUN_ID|--cleanup RUN_ID] [--env dev] [--schema NAME]
            [--suite FILE] [--scenario ID ...] [--format text|json|markdown]
                                               Plan/run retained DEV fixtures or report/clean one saved run
