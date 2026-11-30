@@ -322,6 +322,14 @@ def team_commands() -> list[str]:
     return [name for name in commands if name != "help"]
 
 
+class TodoScaffoldTests(unittest.TestCase):
+    def test_todo_scaffold_names_no_missing_files(self) -> None:
+        # TODO.md is copied into every new project, so it must not carry the template's own history.
+        todo = (ROOT / "TODO.md").read_text(encoding="utf-8")
+        named = re.findall(r"(?<![\w./-])((?:scripts|tests|tools|docs)/[\w./-]+\.(?:py|sh|ps1|sql|md))", todo)
+        self.assertEqual([], sorted({path for path in named if not (ROOT / path).is_file()}))
+
+
 class GuideContractTests(unittest.TestCase):
     """The newcomer guides must stay true to the code and the skill folders."""
 

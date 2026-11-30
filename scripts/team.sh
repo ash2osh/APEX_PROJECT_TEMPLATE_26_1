@@ -267,7 +267,7 @@ case "$command_name" in
       exec "$REPO_ROOT/scripts/publish_app.sh" "$@"
     ;;
   release)
-    [ "$#" -ge 1 ] || fail "usage: scripts/team.sh release <list|new|collect|check|run> [arguments]"
+    [ "$#" -ge 1 ] || fail "usage: scripts/team.sh release <list|new|collect|check|run|status|adopt|order> [arguments]"
     release_help=false
     for release_arg in "$@"; do
       if [ "$release_arg" = "--help" ] || [ "$release_arg" = "-h" ]; then

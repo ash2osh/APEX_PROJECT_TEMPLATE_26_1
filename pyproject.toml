@@ -1,7 +1,7 @@
 [project]
 name = "apex-project-template-team"
 version = "0.1.0"
-description = "Lightweight APEX team template with explicit deployments and Git-based migrations"
+description = "Lightweight APEX team template with explicit deployments and release bundles"
 requires-python = ">=3.10"
 # The daily team workflow is stdlib-only and deliberately has no runtime dependencies.
 dependencies = []
