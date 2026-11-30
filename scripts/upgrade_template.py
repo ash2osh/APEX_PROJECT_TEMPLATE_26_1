@@ -502,6 +502,16 @@ def _new_file_hash(template_root: Path, relative: str) -> tuple[str, str]:
     return digests
 
 
+def _cleaned_prefixes(project_root: Path, installed: dict[str, str]) -> tuple[str, ...]:
+    """The cleanup folders the project emptied: the lock lists files under them and none is left."""
+    cleaned = []
+    for prefix in CLEANUP_PREFIXES:
+        locked = [path for path in installed if path.startswith(prefix)]
+        if locked and all(_lstat(safe_project_path(project_root, path)) is None for path in locked):
+            cleaned.append(prefix)
+    return tuple(cleaned)
+
+
 def plan_upgrade(
     project_root: Path,
     template_root: Path,
@@ -513,6 +523,7 @@ def plan_upgrade(
     new_lock: dict[str, str] = {}
     installed = lock["files"]
     current_files = set(template_owned)
+    cleaned = _cleaned_prefixes(project_root, installed)
 
     for path in template_owned:
         new_raw, new_normalized = _new_file_hash(template_root, path)
@@ -525,7 +536,11 @@ def plan_upgrade(
         last = installed.get(path)
         new_lock[path] = new_normalized
         if local_pair is None:
-            kind = "CREATE" if last is None else "KEEP-DELETED"
+            if last is not None:
+                kind = "KEEP-DELETED"
+            else:
+                # Recorded in the new lock either way, so a later upgrade shows it as removed.
+                kind = "SKIP-CLEANED" if path.startswith(cleaned) else "CREATE"
         elif local_pair[1] == new_normalized:
             # Same bytes, but an upstream commit may have changed only the Git
             # executable bit. UPDATE rewrites the file with the template's mode.

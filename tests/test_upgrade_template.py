@@ -179,6 +179,38 @@ class UpgradeTemplateTests(unittest.TestCase):
         self.assertIn("Review 1 conflict(s): merge each .template-new into its file and delete it.", result.stderr)
         self.assertNotIn("kept as they are", result.stderr)
 
+    def test_new_files_under_a_cleaned_folder_are_skipped(self) -> None:
+        self.adopt_with_tests_and_workflows(
+            {"tests/test_a.py": "a = 1\n", ".github/workflows/template-checks.yml": "name: checks\n"}
+        )
+        self.delete_from_project("tests/test_a.py", ".github/workflows/template-checks.yml")
+        self.release_v2({"tests/test_new.py": "b = 2\n", ".github/workflows/new.yml": "name: new\n"})
+
+        result = self.upgrade()
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for relative in ("tests/test_new.py", ".github/workflows/new.yml"):
+            with self.subTest(path=relative):
+                self.assertIn(f"SKIP-CLEANED {relative}", result.stdout)
+                self.assertFalse((self.project / relative).exists())
+                self.assertIn(relative, self.lock()["files"])
+        # The next upgrade sees them as files the project removed.
+        commit_all(self.project, "upgrade")
+        again = self.upgrade()
+        self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
+        self.assertIn("KEEP-DELETED tests/test_new.py", again.stdout)
+
+    def test_partial_cleanup_still_creates_new_tests(self) -> None:
+        self.adopt_with_tests_and_workflows({"tests/test_a.py": "a = 1\n", "tests/test_b.py": "b = 1\n"})
+        self.delete_from_project("tests/test_a.py")
+        self.release_v2({"tests/test_new.py": "c = 2\n"})
+
+        result = self.upgrade()
+
+        self.assertIn("CREATE tests/test_new.py", result.stdout)
+        self.assertTrue((self.project / "tests/test_new.py").exists())
+        self.assertFalse((self.project / "tests/test_a.py").exists())
+
     def add_environment_files(self) -> None:
         manifest = {**MANIFEST, "upstream": str(self.template)}
         manifest["templateOwned"] = [*MANIFEST["templateOwned"], ".env.example"]
