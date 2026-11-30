@@ -30,7 +30,8 @@ from urllib.parse import urlsplit
 MANIFEST_NAME = "template-manifest.json"
 LOCK_NAME = ".template-lock.json"
 CONFLICT_SUFFIX = ".template-new"
-ATTENTION = {"CONFLICT", "KEEP-DELETED", "KEEP-REMOVED"}
+# Locked paths that the post-clone cleanup removes on purpose (docs/GETTING_STARTED.md, "Post-clone cleanup").
+CLEANUP_PREFIXES = ("tests/", ".github/")
 HASH_RE = re.compile(r"^[0-9a-f]{64}$")
 COMMIT_RE = re.compile(r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})")
 CREDENTIAL_MESSAGE = "template source must not contain credentials; use a Git credential helper or an SSH key"
@@ -875,15 +876,24 @@ def main(argv: list[str] | None = None) -> int:
         counts[action.kind] = counts.get(action.kind, 0) + 1
     summary = ", ".join(f"{kind}={count}" for kind, count in sorted(counts.items()))
     print(f"Template {commit} {summary}{' (dry run)' if args.dry_run else ''}")
-    attention = [action for action in actions if action.kind in ATTENTION]
-    if attention and not args.dry_run:
-        print(
-            f"Review {len(attention)} file(s): merge each {CONFLICT_SUFFIX} into its file and delete it; "
-            "KEEP-* files were left as they are.",
-            file=sys.stderr,
-        )
-        return 1
-    return 0
+    if args.dry_run:
+        return 0
+    return _report_attention(actions)
+
+
+def _report_attention(actions: list[Action]) -> int:
+    """Say what is left to review; 1 when something is. Files the cleanup removed need no review."""
+    cleaned = [a for a in actions if a.kind == "KEEP-DELETED" and a.path.startswith(CLEANUP_PREFIXES)]
+    conflicts = [a for a in actions if a.kind == "CONFLICT"]
+    kept = [a for a in actions if a.kind in {"KEEP-DELETED", "KEEP-REMOVED"} and a not in cleaned]
+    if cleaned:
+        print(f"{len(cleaned)} file(s) removed by the post-clone cleanup stay removed.", file=sys.stderr)
+    if conflicts:
+        print(f"Review {len(conflicts)} conflict(s): merge each {CONFLICT_SUFFIX} into its file and delete it.",
+              file=sys.stderr)
+    if kept:
+        print(f"{len(kept)} file(s) kept as they are (KEEP-DELETED or KEEP-REMOVED); review them.", file=sys.stderr)
+    return 1 if conflicts or kept else 0
 
 
 # ASHARIF 2026-10-24: Post-upgrade synchronization for Graphify and toolchain components
