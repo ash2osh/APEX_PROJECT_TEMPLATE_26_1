@@ -339,6 +339,18 @@ class GuideContractTests(unittest.TestCase):
         end = readme.find("\n## ", start + 1)
         return readme[start:] if end == -1 else readme[start:end]
 
+    def test_claude_skill_descriptions_match_the_canonical_ones(self) -> None:
+        # Claude Code picks a skill by this line, so a pointer file must carry the full description.
+        def description(path: Path) -> str:
+            return re.search(r"(?m)^description:.*$", path.read_text(encoding="utf-8")).group(0)
+
+        for skill in sorted((ROOT / ".agents" / "skills").iterdir()):
+            if not skill.is_dir():
+                continue
+            with self.subTest(skill=skill.name):
+                self.assertEqual(description(ROOT / ".claude" / "skills" / skill.name / "SKILL.md"),
+                                 description(skill / "SKILL.md"))
+
     def test_readme_lists_every_skill_and_only_real_skills(self) -> None:
         skills = {path.name for path in (ROOT / ".agents" / "skills").iterdir() if path.is_dir()}
         mirrored = {path.name for path in (ROOT / ".claude" / "skills").iterdir() if path.is_dir()}
