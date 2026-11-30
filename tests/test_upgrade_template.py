@@ -1,4 +1,6 @@
+import contextlib
 import hashlib
+import io
 import json
 import os
 import shutil
@@ -1334,6 +1336,23 @@ class EnvironmentGitPolicyTests(unittest.TestCase):
             )
             self.assertEqual(add.returncode, 0, add.stderr)
             self.assertEqual(git(project, "ls-files").splitlines(), [".env", ".env.example"])
+
+
+class PostUpgradeSyncTests(unittest.TestCase):
+    def test_failed_graphify_sync_is_reported(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            project = Path(temporary)
+            (project / "graphify-out").mkdir()
+            write(project, {"scripts/setup_graphify_apx.py": "import sys\nprint('boom', file=sys.stderr)\nsys.exit(3)\n"})
+            errors = io.StringIO()
+
+            with contextlib.redirect_stderr(errors):
+                upgrade_engine._post_upgrade_sync(project, [])
+
+            self.assertIn(
+                "notice: setup_graphify_apx.py failed (exit 3): boom; run python3 scripts/setup_graphify_apx.py",
+                errors.getvalue(),
+            )
 
 
 class LineEndingPlanTests(unittest.TestCase):

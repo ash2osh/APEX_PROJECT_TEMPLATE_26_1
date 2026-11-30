@@ -938,6 +938,14 @@ def _post_upgrade_sync(project_root: Path, actions: list[Action]) -> None:
         )
         if res.returncode == 0:
             print("Graphify APEXlang extractor synchronized")
+        else:
+            lines = [line.strip() for line in (res.stderr or "").splitlines() if line.strip()]
+            detail = lines[-1] if lines else "no error output"
+            print(
+                f"notice: setup_graphify_apx.py failed (exit {res.returncode}): {detail}; "
+                "run python3 scripts/setup_graphify_apx.py",
+                file=sys.stderr,
+            )
     except Exception as exc:
         print(f"notice: could not run setup_graphify_apx: {exc}", file=sys.stderr)
 
