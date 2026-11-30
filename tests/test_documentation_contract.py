@@ -322,6 +322,22 @@ def team_commands() -> list[str]:
     return [name for name in commands if name != "help"]
 
 
+class AgentContractSizeTests(unittest.TestCase):
+    CEILING = 15000  # bytes; AGENTS.md is loaded into every conversation
+
+    def test_agent_contract_stays_short_and_keeps_its_gates(self) -> None:
+        raw = (ROOT / "AGENTS.md").read_bytes()
+        self.assertLessEqual(len(raw), self.CEILING, "move command detail into the guides")
+        text = " ".join(raw.decode("utf-8").split())
+        for gate in (
+            "explicit user authorization", "--confirm-target", "never guessing or copying",
+            "exact name the developer typed", "never compare a whole schema", "--no-staging-proof",
+            "Use `--force` only when",
+        ):
+            with self.subTest(gate=gate):
+                self.assertIn(gate, text)
+
+
 class TodoScaffoldTests(unittest.TestCase):
     def test_todo_scaffold_names_no_missing_files(self) -> None:
         # TODO.md is copied into every new project, so it must not carry the template's own history.
