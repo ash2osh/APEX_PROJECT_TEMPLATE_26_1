@@ -1,4 +1,6 @@
+import contextlib
 import hashlib
+import io
 import json
 import os
 import shutil
@@ -128,6 +130,88 @@ class UpgradeTemplateTests(unittest.TestCase):
         result = self.upgrade()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         commit_all(self.project, "adopt template lock")
+
+    def adopt_with_tests_and_workflows(self, files: dict[str, str]) -> None:
+        """Both repositories hold the files under tests/ and .github/, owned by the template, and the lock records them."""
+        manifest = {**MANIFEST, "upstream": str(self.template),
+                    "templateOwned": [*MANIFEST["templateOwned"], "tests/**", ".github/**"]}
+        for root in (self.template, self.project):
+            write(root, {"template-manifest.json": json.dumps(manifest), **files})
+            commit_all(root, "add template tests")
+        self.adopt()
+
+    def delete_from_project(self, *paths: str) -> None:
+        for relative in paths:
+            (self.project / relative).unlink()
+        commit_all(self.project, "post-clone cleanup")
+
+    def test_cleanup_deletions_do_not_fail_the_upgrade(self) -> None:
+        self.adopt_with_tests_and_workflows({"tests/test_a.py": "a = 1\n"})
+        self.delete_from_project("tests/test_a.py")
+        self.release_v2({"scripts/tool.sh": "echo v2\n"})
+
+        result = self.upgrade()
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("KEEP-DELETED tests/test_a.py", result.stdout)
+        self.assertIn("1 file(s) removed by the post-clone cleanup stay removed.", result.stderr)
+        self.assertNotIn(".template-new", result.stderr)
+        self.assertNotIn("kept as they are", result.stderr)
+
+    def test_deleted_script_still_needs_review(self) -> None:
+        self.adopt()
+        self.delete_from_project("scripts/tool.sh")
+        self.release_v2({"AGENTS.md": "rules v2\n"})
+
+        result = self.upgrade()
+
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("1 file(s) kept as they are (KEEP-DELETED or KEEP-REMOVED); review them.", result.stderr)
+        self.assertNotIn("merge each", result.stderr)
+
+    def test_conflict_asks_to_merge_the_new_file(self) -> None:
+        self.adopt()
+        write(self.project, {"AGENTS.md": "our rules\n"})
+        commit_all(self.project, "customize rules")
+        self.release_v2({"AGENTS.md": "rules v2\n"})
+
+        result = self.upgrade()
+
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("Review 1 conflict(s): merge each .template-new into its file and delete it.", result.stderr)
+        self.assertNotIn("kept as they are", result.stderr)
+
+    def test_new_files_under_a_cleaned_folder_are_skipped(self) -> None:
+        self.adopt_with_tests_and_workflows(
+            {"tests/test_a.py": "a = 1\n", ".github/workflows/template-checks.yml": "name: checks\n"}
+        )
+        self.delete_from_project("tests/test_a.py", ".github/workflows/template-checks.yml")
+        self.release_v2({"tests/test_new.py": "b = 2\n", ".github/workflows/new.yml": "name: new\n"})
+
+        result = self.upgrade()
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for relative in ("tests/test_new.py", ".github/workflows/new.yml"):
+            with self.subTest(path=relative):
+                self.assertIn(f"SKIP-CLEANED {relative}", result.stdout)
+                self.assertFalse((self.project / relative).exists())
+                self.assertIn(relative, self.lock()["files"])
+        # The next upgrade sees them as files the project removed.
+        commit_all(self.project, "upgrade")
+        again = self.upgrade()
+        self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
+        self.assertIn("KEEP-DELETED tests/test_new.py", again.stdout)
+
+    def test_partial_cleanup_still_creates_new_tests(self) -> None:
+        self.adopt_with_tests_and_workflows({"tests/test_a.py": "a = 1\n", "tests/test_b.py": "b = 1\n"})
+        self.delete_from_project("tests/test_a.py")
+        self.release_v2({"tests/test_new.py": "c = 2\n"})
+
+        result = self.upgrade()
+
+        self.assertIn("CREATE tests/test_new.py", result.stdout)
+        self.assertTrue((self.project / "tests/test_new.py").exists())
+        self.assertFalse((self.project / "tests/test_a.py").exists())
 
     def add_environment_files(self) -> None:
         manifest = {**MANIFEST, "upstream": str(self.template)}
@@ -1252,6 +1336,23 @@ class EnvironmentGitPolicyTests(unittest.TestCase):
             )
             self.assertEqual(add.returncode, 0, add.stderr)
             self.assertEqual(git(project, "ls-files").splitlines(), [".env", ".env.example"])
+
+
+class PostUpgradeSyncTests(unittest.TestCase):
+    def test_failed_graphify_sync_is_reported(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            project = Path(temporary)
+            (project / "graphify-out").mkdir()
+            write(project, {"scripts/setup_graphify_apx.py": "import sys\nprint('boom', file=sys.stderr)\nsys.exit(3)\n"})
+            errors = io.StringIO()
+
+            with contextlib.redirect_stderr(errors):
+                upgrade_engine._post_upgrade_sync(project, [])
+
+            self.assertIn(
+                "notice: setup_graphify_apx.py failed (exit 3): boom; run python3 scripts/setup_graphify_apx.py",
+                errors.getvalue(),
+            )
 
 
 class LineEndingPlanTests(unittest.TestCase):

@@ -18,6 +18,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from scripts.upgrade_template import (
+    CLEANUP_PREFIXES,  # a missing file under these is "removed-by-cleanup": informational, not drift
     CONFLICT_SUFFIX,
     UpgradeError,
     classify,
@@ -33,9 +34,6 @@ from scripts.upgrade_template import (
 
 REPORT_SCHEMA_VERSION = 1
 SHA_RE = re.compile(r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})\Z", re.ASCII)
-# Locked paths that the post-clone cleanup removes on purpose (docs/GETTING_STARTED.md, "Post-clone cleanup").
-# A missing file under these prefixes is reported as removed-by-cleanup, which is informational, not drift.
-CLEANUP_PREFIXES = ("tests/", ".github/")
 
 
 def _git_config_path(repo_root: Path) -> Path | None:

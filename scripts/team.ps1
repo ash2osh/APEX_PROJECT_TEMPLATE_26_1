@@ -430,7 +430,7 @@ try {
       if ($LASTEXITCODE -ne 0) { Exit-Team $LASTEXITCODE }
     }
     "release" {
-      if ($Arguments.Count -lt 1) { Fail "usage: scripts/team.ps1 release <list|new|collect|check|run> [arguments]" }
+      if ($Arguments.Count -lt 1) { Fail "usage: scripts/team.ps1 release <list|new|collect|check|run|status|adopt|order> [arguments]" }
       $releaseArguments = @($Arguments)
       if ($releaseArguments[0] -cin @("collect", "check", "run", "adopt") -and $releaseArguments.Count -gt 1 -and -not $releaseArguments[1].StartsWith("-")) {
         $releaseArguments[1] = ConvertTo-MigrationFolderArgument ([string] $releaseArguments[1])

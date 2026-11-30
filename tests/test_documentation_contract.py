@@ -322,6 +322,30 @@ def team_commands() -> list[str]:
     return [name for name in commands if name != "help"]
 
 
+class AgentContractSizeTests(unittest.TestCase):
+    CEILING = 15000  # bytes; AGENTS.md is loaded into every conversation
+
+    def test_agent_contract_stays_short_and_keeps_its_gates(self) -> None:
+        raw = (ROOT / "AGENTS.md").read_bytes()
+        self.assertLessEqual(len(raw), self.CEILING, "move command detail into the guides")
+        text = " ".join(raw.decode("utf-8").split())
+        for gate in (
+            "explicit user authorization", "--confirm-target", "never guessing or copying",
+            "exact name the developer typed", "never compare a whole schema", "--no-staging-proof",
+            "Use `--force` only when",
+        ):
+            with self.subTest(gate=gate):
+                self.assertIn(gate, text)
+
+
+class TodoScaffoldTests(unittest.TestCase):
+    def test_todo_scaffold_names_no_missing_files(self) -> None:
+        # TODO.md is copied into every new project, so it must not carry the template's own history.
+        todo = (ROOT / "TODO.md").read_text(encoding="utf-8")
+        named = re.findall(r"(?<![\w./-])((?:scripts|tests|tools|docs)/[\w./-]+\.(?:py|sh|ps1|sql|md))", todo)
+        self.assertEqual([], sorted({path for path in named if not (ROOT / path).is_file()}))
+
+
 class GuideContractTests(unittest.TestCase):
     """The newcomer guides must stay true to the code and the skill folders."""
 
@@ -330,6 +354,18 @@ class GuideContractTests(unittest.TestCase):
         start = readme.index(f"## {heading}")
         end = readme.find("\n## ", start + 1)
         return readme[start:] if end == -1 else readme[start:end]
+
+    def test_claude_skill_descriptions_match_the_canonical_ones(self) -> None:
+        # Claude Code picks a skill by this line, so a pointer file must carry the full description.
+        def description(path: Path) -> str:
+            return re.search(r"(?m)^description:.*$", path.read_text(encoding="utf-8")).group(0)
+
+        for skill in sorted((ROOT / ".agents" / "skills").iterdir()):
+            if not skill.is_dir():
+                continue
+            with self.subTest(skill=skill.name):
+                self.assertEqual(description(ROOT / ".claude" / "skills" / skill.name / "SKILL.md"),
+                                 description(skill / "SKILL.md"))
 
     def test_readme_lists_every_skill_and_only_real_skills(self) -> None:
         skills = {path.name for path in (ROOT / ".agents" / "skills").iterdir() if path.is_dir()}

@@ -146,7 +146,7 @@ class TeamPowerShellReleaseCommandTests(unittest.TestCase):
                     check=False,
                 )
                 self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-                self.assertIn("usage: scripts/team.ps1 release <list|new|collect|check|run>", result.stderr)
+                self.assertIn("usage: scripts/team.ps1 release <list|new|collect|check|run|status|adopt|order>", result.stderr)
 
     def test_wrapper_converts_bundle_and_report_arguments_for_git_bash(self) -> None:
         wrapper = (ROOT / "scripts" / "team.ps1").read_text(encoding="utf-8")

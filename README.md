@@ -470,8 +470,11 @@ A differing `.env.example` on the first upgrade also leaves an
 `.env.example.template-new` review copy; merge it into the example before
 reviewing any corresponding changes to your own `.env`.
 Files removed after they were recorded in `.template-lock.json` remain deleted
-(`KEEP-DELETED`). Keep that lock when cleaning a clone. New upstream files can
-still be created; review tests and GitHub automation after future upgrades.
+(`KEEP-DELETED`). Keep that lock when cleaning a clone. When every installed file
+under `tests/` or `.github/` has been removed, new template files there are skipped
+too (`SKIP-CLEANED`); while any of them remains, new files are still created, so
+review tests and GitHub automation after an upgrade. An upgrade runs your project's
+current script, so a new rule applies from the upgrade after the one that brings it.
 If the upgrade is interrupted (Ctrl-C or `kill`), it puts back every file it had
 replaced and says `the project was left as it was`; run it again.
 
@@ -522,10 +525,7 @@ override only when choosing to move that project back to the 26.1 release line.
 A project upgraded to a template version with multi-schema support needs no
 `.env` change: one value per key is still the single-schema setup. Its next
 `scripts/team.sh backup-db` also mirrors each schema's private synonyms under
-`database/<SCHEMA>/synonyms/`; review and commit that new folder. The upgrade
-never moves existing migration folders, and the flat
-`migrations/YYYY-MM-DD_<name>-rNNN/` layout stays valid while `CODE_SCHEMA` has
-one schema.
+`database/<SCHEMA>/synonyms/`; review and commit that new folder.
 
 A project upgraded to a template version that mirrors table triggers and sequences
 needs no `.env` change. Its next `scripts/team.sh backup-db` takes each trigger on a
@@ -540,7 +540,7 @@ A project upgraded to a template version with ORDS support needs no `.env`
 change either: ORDS stays disabled until all three `ORDS_*` keys are added. The
 upgrade delivers the ORDS scripts, tests and [docs/ords-export.md](docs/ords-export.md)
 as template files and never touches `database/`, so an existing
-`database/<SCHEMA>/ords/` export, your `.env`, apps and migrations are kept.
+`database/<SCHEMA>/ords/` export, your `.env`, apps and release bundles are kept.
 
 Projects created before `template-manifest.json` existed do not have the
 upgrade script yet. Run it once from a fresh template clone. When the target
@@ -563,7 +563,7 @@ restore those backups before retrying the upgrade.
 
 ## Read-only ad-hoc queries
 
-Use `query` for a one-off inspection without adding a script or migration:
+Use `query` for a one-off inspection without adding a script or release bundle:
 
 ```bash
 scripts/team.sh query --env dev --connection tables --schema DEMO "SELECT table_name FROM user_tables ORDER BY table_name"

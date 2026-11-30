@@ -12,6 +12,8 @@ teammate's work.
 
 ## How the check works
 
+The check sees saved changes only: it cannot see unsaved edits in an open Builder page, so ask teammates before publishing a shared app.
+
 Every export and every successful publish records a **baseline** in the local,
 Git-ignored file `apps/<schema>/<id>/apex-team-export.json`. The baseline is
 what the live app looked like at that moment:
@@ -130,6 +132,8 @@ What to do:
 app and agreed with the team that your files should replace it.
 
 ## Staging and production confirmation
+
+The old `TEAM_ACK_FROM_STDIN` variable is retired and ignored: a confirmation is typed at a terminal or given as a flag.
 
 `deploy` (and `publish` with a non-DEV target, which `deploy` calls) shows the workspace, schema
 and connection, then asks `Deploying to <TARGET>. Proceed? [y/N]`. The answer is typed at a
