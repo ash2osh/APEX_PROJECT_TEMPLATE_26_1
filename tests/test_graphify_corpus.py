@@ -335,7 +335,8 @@ class MirroredSqlLinkingTests(unittest.TestCase):
         self.assertEqual(
             targets,
             {
-                ("reads_from", "staff"),
+                # Not OTHER's table: the reference stays unresolved, in LOCAL's name.
+                ("reads_from", "oracle_ref_local_staff"),
                 ("reads_from", "database_other_tables_staff_other_staff"),
                 ("calls", "api_pkg_load_staff"),
                 ("calls", "database_other_packages_api_pkg_spec"),

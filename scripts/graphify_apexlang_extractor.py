@@ -6,9 +6,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 import hashlib
 import importlib.util
+import json
+import os
 from pathlib import Path
 import re
 import sys
+import threading
+from types import ModuleType
 import unicodedata
 
 
@@ -54,7 +58,12 @@ NAME_RE = re.compile(r'^\s*name\s*:\s*(.*?)\s*$')
 CLOSE_COMPONENT_RE = re.compile(r'^\s*\)\s*$')
 PROPERTY_RE = re.compile(r'^\s*([A-Za-z][A-Za-z0-9]*)\s*:\s*(.*?)\s*$')
 REFERENCE_RE = re.compile(r'^\s*([A-Za-z][A-Za-z0-9]*)\s*:\s*@([^\s\]}]+)')
-PAGE_TARGET_RE = re.compile(r'\bpage\s*:\s*(\d+)\b', re.IGNORECASE)
+# A page target is a property of its own: at the start of a line, or inside braces. Prose that mentions
+# "page: 5" is not a link.
+# `page: 5` on its own line, or inside braces that only property names lead into: never inside a line of prose.
+PAGE_TARGET_RE = re.compile(
+    r'^\s*(?:(?:[\w-]+\s*:?\s*)?\{\s*(?:[\w-]+\s*:\s*[\w.-]+\s*,\s*)*)*page\s*:\s*(\d+)\s*(?=$|[,}])', re.IGNORECASE
+)
 # The application segment is captured, not discarded: in a multi-application
 # workspace, attributing f?p=102:1: to the calling application silently routes
 # every cross-application link to the wrong page.
@@ -186,10 +195,27 @@ class DatabaseMirror:
     def __init__(self, root: Path | None = None, schema: str | None = None) -> None:
         self.root = root
         self.schema = schema
+        self._several_schemas: bool | None = None
 
     @classmethod
     def clear_cache(cls) -> None:
         cls._INDEX_CACHE.clear()
+
+    def has_several_schemas(self) -> bool:
+        if self.root is None:
+            return False
+        if self._several_schemas is None:
+            self._several_schemas = self._count_schemas() > 1
+        return self._several_schemas
+
+    def _count_schemas(self) -> int:
+        names: set[str] = set()
+        for folder in ("apps", "database"):
+            try:
+                names.update(path.name.upper() for path in (self.root / folder).iterdir() if path.is_dir())
+            except OSError:
+                continue
+        return len(names - {"TEMPLATES"})
 
     @classmethod
     def for_application_file(cls, source: Path) -> DatabaseMirror:
@@ -657,7 +683,7 @@ def parse_apexlang(text: str, path: Path) -> dict[str, object]:
         mirrored = mirror.package(label) if relation == "calls" else mirror.table(label)
         if mirrored:
             return mirrored
-        node_id = make_id(label)
+        node_id = _unresolved_id(mirror, label)
         if node_id not in node_by_id:
             node = _node(node_id, label, "", None, origin_file=source_path)
             node["source_location"] = ""
@@ -898,65 +924,104 @@ def parse_apexlang(text: str, path: Path) -> dict[str, object]:
     return {"nodes": nodes, "edges": edges}
 
 
-# ASHARIF 2026-10-24: Dynamic project extractor delegation for installed Graphify environments
-_DELEGATE_CACHE: dict[Path, tuple[float, object]] = {}
-_DISPATCHING: bool = False
+_DELEGATE_CACHE: dict[Path, tuple[tuple[int, int], ModuleType]] = {}
+_DELEGATION_STATE = threading.local()
 
 
 def _find_project_extractor(source_path: Path) -> Path | None:
-    """Find scripts/graphify_apexlang_extractor.py in the target project root."""
+    """Find the nearest project-owned extractor above a source file."""
     try:
         resolved = source_path.resolve()
         for parent in resolved.parents:
             candidate = parent / "scripts" / "graphify_apexlang_extractor.py"
             if candidate.is_file():
-                return candidate
+                return candidate.resolve()
     except (OSError, RuntimeError):
         pass
     return None
 
 
-def _get_project_delegate(source_path: Path) -> object | None:
-    """Load project-owned extractor if present and different from this module."""
-    global _DISPATCHING
-    if _DISPATCHING:
-        return None
+def _trusted_project_extractors() -> set[str]:
+    """Project extractors this installed copy may run: those of checkouts where setup_graphify_apx.py was run."""
+    try:
+        listed = json.loads(Path(__file__).with_name("apexlang_trusted.json").read_text(encoding="utf-8"))
+        return {os.path.normcase(str(Path(item).resolve())) for item in listed if isinstance(item, str)}
+    except (OSError, RuntimeError, TypeError, ValueError):
+        return set()
+
+
+def _get_project_delegate(source_path: Path) -> tuple[Path, ModuleType] | None:
+    """Load the project's own extractor, when it is trusted and does not resolve to this installed file."""
     candidate = _find_project_extractor(source_path)
     if candidate is None:
         return None
     try:
-        this_file = Path(__file__).resolve()
-        if candidate.samefile(this_file):
+        if candidate.samefile(Path(__file__).resolve()):
             return None
     except (OSError, ValueError):
         if candidate == Path(__file__).resolve():
             return None
 
-    try:
-        mtime = candidate.stat().st_mtime
-    except OSError:
+    active: set[Path] = getattr(_DELEGATION_STATE, "active", set())
+    if candidate in active:
         return None
-
-    cached = _DELEGATE_CACHE.get(candidate)
-    if cached and cached[0] == mtime:
-        return cached[1]
-
     try:
-        module_name = f"_project_apexlang_{abs(hash(str(candidate)))}"
+        # ASHARIF 2026-12-01: loading it runs it. Indexing a repository must never run a script it brought along.
+        if os.path.normcase(str(candidate.resolve())) not in _trusted_project_extractors():
+            return None
+        candidate_stat = candidate.stat()
+    except (OSError, RuntimeError):
+        return None
+    fingerprint = (candidate_stat.st_mtime_ns, candidate_stat.st_size)
+    cached = _DELEGATE_CACHE.get(candidate)
+    if cached and cached[0] == fingerprint:
+        return candidate, cached[1]
+
+    module_name = "_project_apexlang_" + hashlib.sha256(
+        str(candidate).encode("utf-8")
+    ).hexdigest()[:20]
+    try:
         spec = importlib.util.spec_from_file_location(module_name, candidate)
-        if spec and spec.loader:
-            module = importlib.util.module_from_spec(spec)
-            sys.modules[module_name] = module
-            spec.loader.exec_module(module)
-            _DELEGATE_CACHE[candidate] = (mtime, module)
-            return module
-    except Exception as exc:
+        if spec is None or spec.loader is None:
+            return None
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[module_name] = module
+        spec.loader.exec_module(module)
+    except Exception as exc:  # noqa: BLE001 - an optional delegate must not break extraction
+        sys.modules.pop(module_name, None)
         print(
             f"Warning: could not load project extractor '{candidate}': {exc}",
             file=sys.stderr,
         )
         return None
-    return None
+    _DELEGATE_CACHE[candidate] = (fingerprint, module)
+    return candidate, module
+
+
+def _call_project_delegate(source_path: Path, function_name: str) -> tuple[bool, object]:
+    """Call a checkout extractor while guarding same-thread delegation loops."""
+    loaded = _get_project_delegate(source_path)
+    if loaded is None:
+        return False, None
+    candidate, module = loaded
+    function = getattr(module, function_name, None)
+    if not callable(function):
+        return False, None
+    active: set[Path] = getattr(_DELEGATION_STATE, "active", set())
+    if candidate in active:
+        return False, None
+    active.add(candidate)
+    _DELEGATION_STATE.active = active
+    try:
+        return True, function(source_path)
+    except Exception as exc:  # noqa: BLE001 - fall back to this module's extractor
+        print(
+            f"Warning: project extractor '{candidate}' failed in {function_name}: {exc}",
+            file=sys.stderr,
+        )
+        return False, None
+    finally:
+        active.discard(candidate)
 
 
 def _sql_file_node_id(result: dict, path: Path) -> str:
@@ -981,6 +1046,17 @@ def _sql_object_node_id(result: dict, path: Path) -> str:
     if len(declared) == 1:
         return declared[0]
     return file_nid
+
+
+def _unresolved_id(mirror: DatabaseMirror, label: str) -> str:
+    """The id of a reference the mirror does not hold.
+
+    In a project with several schemas an unqualified name belongs to the referencing schema, so two
+    schemas' references stay apart. With one schema the name alone identifies it.
+    """
+    if mirror.schema and "." not in label and mirror.has_several_schemas():
+        return make_id("oracle_ref", mirror.schema.upper(), label)
+    return make_id(label)
 
 
 _ORDS_CALL_RE = re.compile(r"\bORDS\s*\.\s*DEFINE_(MODULE|HANDLER)\s*\(", re.IGNORECASE)
@@ -1047,7 +1123,7 @@ def _augment_mirror_sql(path: Path, result: dict, mirror: DatabaseMirror) -> Non
         mirrored = mirror.package(label) if relation == "calls" else mirror.table(label)
         if mirrored:
             return mirrored
-        node_id = make_id(label)
+        node_id = _unresolved_id(mirror, label)
         if node_id not in node_by_id:
             node = _node(node_id, label, "", None, origin_file=source_path)
             node["source_location"] = ""
@@ -1056,8 +1132,27 @@ def _augment_mirror_sql(path: Path, result: dict, mirror: DatabaseMirror) -> Non
             nodes.append(node)
         return node_id
 
+    file_nid = _sql_file_node_id(result, path)
+    folder = path.parent.name.lower()
+    own_id = ""
+    own_names: set[str] = set()
+    if folder != "ords":
+        try:
+            own_id = make_id(path.relative_to(mirror.root).with_suffix("").as_posix())
+        except ValueError:
+            pass
+        name = re.sub(r"_(?:SPEC|BODY)$", "", path.stem.upper())
+        own_names = {name, f"{(mirror.schema or '').upper()}.{name}"}
+    # Graphify 0.9.110 and later give package members their own edges; the file does not repeat them.
+    members = {str(node["id"]) for node in nodes if node.get("source_file") and str(node.get("id")) != file_nid}
+    member_links = {
+        (str(edge.get("target", "")), str(edge.get("relation", ""))) for edge in edges if str(edge.get("source")) in members
+    }
+
     def add_edge(source: str, target: str, relation: str, line: int) -> None:
         if not source or not target or source == target:
+            return
+        if source == file_nid and (target, relation) in member_links:
             return
         key = (source, target, relation)
         if key not in edge_keys:
@@ -1072,10 +1167,11 @@ def _augment_mirror_sql(path: Path, result: dict, mirror: DatabaseMirror) -> Non
         for target in sorted(writes, key=str.casefold):
             add_edge(owner_id, add_reference_node(target, "writes_to"), "writes_to", line)
         for target in sorted(calls, key=str.casefold):
+            # A declaration such as VIEW "S"."V" ("ID") reads like a call of the object the file declares,
+            # and a call inside a package body resolves to the body itself when no spec is mirrored.
+            if target.replace('"', "").upper() in own_names or mirror.package(target) == own_id != "":
+                continue
             add_edge(owner_id, add_reference_node(target, "calls"), "calls", line)
-
-    file_nid = _sql_file_node_id(result, path)
-    folder = path.parent.name.lower()
 
     if folder == "ords":
         module_paths: dict[str, str] = {}
@@ -1125,7 +1221,7 @@ def _augment_mirror_sql(path: Path, result: dict, mirror: DatabaseMirror) -> Non
         if folder == "packages" and path.stem.upper().endswith("_BODY"):
             pkg_name = path.stem.upper()[: -len("_BODY")]
             spec_id = mirror.package(f"{pkg_name}.SPEC")
-            if spec_id and spec_id != file_nid:
+            if spec_id and spec_id not in (file_nid, own_id):
                 add_edge(spec_id, file_nid, "calls", 1)
         emit_dependencies(owner_id, text, 1)
 
@@ -1140,15 +1236,9 @@ def extract_sql_linked(path: Path) -> dict:
     ``database/<schema>/``; mirrored packages, views, triggers, functions and
     ORDS handlers also emit their database and package edges.
     """
-    # ASHARIF 2026-10-24: Delegate to workspace extractor if present
-    global _DISPATCHING
-    delegate = _get_project_delegate(path)
-    if delegate and hasattr(delegate, "extract_sql_linked"):
-        try:
-            _DISPATCHING = True
-            return delegate.extract_sql_linked(path)
-        finally:
-            _DISPATCHING = False
+    delegated, result = _call_project_delegate(path, "extract_sql_linked")
+    if delegated:
+        return result  # type: ignore[return-value]
 
     from graphify.extractors.sql import extract_sql
 
@@ -1159,18 +1249,38 @@ def extract_sql_linked(path: Path) -> dict:
     if mirror.root is None:
         return result
     remap: dict[str, str] = {}
+    renamed: dict[str, str] = {}
     for node in result.get("nodes", []):
         if node.get("source_file"):
             continue
         label = _reference_label(str(node.get("label", "")))
         target = mirror.table(label)
-        if target and target != node.get("id"):
-            remap[str(node["id"])] = target
+        if target:
+            if target != node.get("id"):
+                remap[str(node["id"])] = target
+        elif label and "." not in label:
+            renamed[str(node["id"])] = _unresolved_id(mirror, label)
+    if renamed:
+        for node in result.get("nodes", []):
+            node["id"] = renamed.get(str(node.get("id")), node.get("id"))
+        for edge in result.get("edges", []):
+            for end in ("source", "target"):
+                edge[end] = renamed.get(edge.get(end), edge.get(end))
     if remap:
+        # Two spellings of one object (emp, hr.emp) now point at the same node: keep one edge.
+        mirrored = set(remap.values())
+        edges, seen = [], set()
         for edge in result.get("edges", []):
             for end in ("source", "target"):
                 if edge.get(end) in remap:
                     edge[end] = remap[edge[end]]
+            if edge.get("target") in mirrored:
+                key = (edge.get("source"), edge.get("target"), edge.get("relation"))
+                if key in seen:
+                    continue
+                seen.add(key)
+            edges.append(edge)
+        result["edges"] = edges
         referenced = {
             edge.get(end) for edge in result.get("edges", []) for end in ("source", "target")
         }
@@ -1190,15 +1300,9 @@ def extract_apexlang(path: Path) -> dict[str, object]:
     warning matters as much as the catch -- returning an `error` nobody reads
     is how a file silently vanishes from the graph.
     """
-    # ASHARIF 2026-10-24: Delegate to workspace extractor if present
-    global _DISPATCHING
-    delegate = _get_project_delegate(path)
-    if delegate and hasattr(delegate, "extract_apexlang"):
-        try:
-            _DISPATCHING = True
-            return delegate.extract_apexlang(path)
-        finally:
-            _DISPATCHING = False
+    delegated, result = _call_project_delegate(path, "extract_apexlang")
+    if delegated:
+        return result  # type: ignore[return-value]
 
     try:
         text = path.read_text(encoding="utf-8")

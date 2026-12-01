@@ -562,6 +562,10 @@ class GraphifyPatchTests(unittest.TestCase):
         sample_apx = workspace / "apps" / "DEMO" / "100" / "pages" / "p00001.apx"
         sample_apx.parent.mkdir(parents=True, exist_ok=True)
         sample_apx.write_text("page 1 (name: Test)\n", encoding="utf-8")
+        # Setup, run in that workspace, is what lets the installed copy load its script.
+        (installed_dir / MODULE.TRUST_FILE_NAME).write_text(
+            json.dumps([str(workspace_extractor.resolve())]), encoding="utf-8"
+        )
 
         # Calling installed extractor on workspace file should delegate to workspace extractor
         res = installed_mod.extract_apexlang(sample_apx)
