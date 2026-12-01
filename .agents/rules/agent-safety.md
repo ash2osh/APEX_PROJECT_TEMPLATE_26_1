@@ -1,5 +1,14 @@
 # Agent safety rules
 
+- Before editing or changing a database object that already exists (a package, view,
+  table, trigger or any other, whether in its source file here or on a database),
+  stop and send one message that names each object and its environment, for example
+  `XX_SAMPLE_PKG@dev, XX_TABLE@dev will be edited. Please notify the team.` Wait for
+  the developer's confirmation before going on. A confirmation covers only the
+  objects named; ask again for any other. List objects you will create as well, for
+  example `XX_NEW_PKG@dev will be created.`: they need no confirmation, so add them
+  to that message, or when you only create, say so and carry on.
+  You do not notify the team yourself, so never say that the team was told.
 - Read APEXlang and SQL source before changing it or applying it. Keep numeric
   app IDs and explicit deployment workspace/schema mappings consistent.
 - Do not place database credentials in `.env`, tracked files, command output,

@@ -88,11 +88,16 @@ get the same treatment for foreign keys. `APEX_*` dictionary views remain
 name-only stubs; `DUAL` is ignored and produces no node or edge. Expression-style three-part package references without
 parentheses are not detected.
 
-Graphify caches its index by repository root, so extraction results cached
-before a mirror existed can retain stubs. After the first
+A plain `graphify update .` re-reads only changed files, so a page keeps its old
+stubs after the mirror gains the object. After the first
 `scripts/team.sh backup-db`, or when database mirrors change, run
 `python3 scripts/setup_graphify_apx.py` (it clears cached `.apx` and `.sql`
-extractions) and then `graphify update .`.
+extractions and stops Graphify caching them) and then `graphify update . --force`.
+
+The installed extractor runs a checkout's own
+`scripts/graphify_apexlang_extractor.py` only when the setup script was run in
+that checkout, so indexing some other repository never runs a script it brought
+along. A Graphify release with native `.apx` support is left unpatched.
 
 Two limits are inherent to Graphify rather than lost data: the graph is
 undirected, so a mutual foreign-key pair (`A -> B` and `B -> A`) shows as one

@@ -34,6 +34,12 @@ releases/<slug>/
   - `forbiddenPatterns`: optional list of uppercase glob/prefix patterns (such as `"HR_WF_*"`) refused in bundle filenames or SQL.
 - Duplicate `file` references across `ddl`, `code`, `ords`, and `verify` are refused.
 
+### What a bundle file may contain
+
+SQL and PL/SQL, plus these SQLcl commands: `PROMPT`, `REM`, `SHOW ERRORS`, `WHENEVER SQLERROR|OSERROR EXIT FAILURE` (or `SQL.SQLCODE`, with optional `ROLLBACK`) and one option per `SET` command (`DEFINE OFF`, `SCAN OFF`, `SQLBLANKLINES ON`, `SERVEROUTPUT`, `ECHO`, `FEEDBACK`, `VERIFY`, `TIMING`, `TIME`, `TERMOUT`, `HEADING`, `TRIMSPOOL`, `TRIMOUT`, `TAB`, `PAGESIZE`, `LINESIZE`, `LONG`, `LONGCHUNKSIZE`, `SQLFORMAT`, `ENCODING`). The target is verified for one session, so everything else is refused before any session opens, including `CONNECT`, `HOST`/`!`/`$`, `@`/`START`, `SCRIPT`, `EXIT`, `SPOOL`, `EXEC`, `ALIAS` and `WHENEVER ... CONTINUE`. Also refused: a comment or quoted text left open, and a statement whose first word is glued to what follows it (write `SELECT (1)`, not `SELECT(1)`), and the runner's own progress markers (`RELEASE_STEP_START:` and the like). A line that begins like a SQLcl `CONNECT` or is a `SCRIPT` command is refused even inside a string or comment, so reword it. A view whose query declares a function (`WITH FUNCTION`) is also refused; create it with `EXECUTE IMMEDIATE` from a block. Apply and `04-verify` sessions run SQLcl restricted (`-R 3`: no host commands, spooling or nested scripts), and the database and user are checked again after every file.
+
+`04-verify` is read-only: `SELECT`, `WITH` and PL/SQL blocks without `COMMIT` or `ROLLBACK`. Dynamic SQL there must be a query written as a literal that starts with `SELECT` or `WITH`; `DBMS_SQL.EXECUTE`, `EXEC_DDL_STATEMENT` and `DBMS_TRANSACTION.COMMIT`/`ROLLBACK` are refused, also written with quoted names. This guards against mistakes and is not a sandbox: a procedure the script calls, or text passed to `DBMS_SQL.PARSE`, can still change data or objects.
+
 ## The 6 steps
 
 ### Step 1 — Create or select a release folder
@@ -188,7 +194,7 @@ A run can fail halfway: `01-ddl/001-create.sql` creates a table, `01-ddl/002-add
 - **After a successful run** the partial record is removed and its steps are written to `state/<env>.json`. Commit the removal if the partial record was committed (commit it when a teammate may finish the run).
 - **Old records.** The plan shows the age of the partial record. A record older than 7 days gets a `WARNING`: confirm the target still holds the finished files before using `--resume`.
 - **Refused:** `--resume` with no partial record, `--resume --full`, `--resume --env prod`, and `--resume` when the partial record names another database (see Per-environment state). Production always runs the whole bundle; a failed production run prints which files finished in its output and report.
-- **Interrupted runs.** Ctrl-C, SIGTERM or SIGHUP during a DEV or staging run records the finished `01-ddl` files too, including those of the interrupted SQLcl session, writes the report and exits 130. `kill -9` or a power cut records nothing: check the target before running again.
+- **Interrupted runs.** Ctrl-C, SIGTERM or SIGHUP during a DEV or staging run records the finished `01-ddl` files too, including those of the interrupted SQLcl session, writes the report and exits 130. `kill -9` or a power cut records nothing: check the target before running again. A file whose own output holds a database or client error is not recorded as finished.
 
 ### Run output
 

@@ -696,9 +696,9 @@ graphify extract . --force
   update the graph. These updates run locally and require no LLM API key.
 - `graphify extract .` after changing `app_context` only when optional semantic
   context indexing is wanted; it may use a configured backend.
-- `python3 scripts/setup_graphify_apx.py` then `graphify update .` after the first
-  `backup-db` or when tables or packages change, so pages link to the real
-  database nodes instead of cached stubs.
+- `python3 scripts/setup_graphify_apx.py` then `graphify update . --force` after the
+  first `backup-db` or when tables or packages change: a plain `update` re-reads only
+  changed files, so unchanged pages would keep their old stubs.
 - `graphify extract . --force` after changing `.graphifyignore`.
 
 `graphify-out/` is local and gitignored. See
