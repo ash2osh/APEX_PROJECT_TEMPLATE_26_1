@@ -107,6 +107,7 @@ These lines come from `scripts/team.sh verify-local` (step 8 of the getting star
 | `installed extractor is missing` | Graphify was installed or upgraded after setup last ran. | `python3 scripts/setup_graphify_apx.py`. Rerun it after every Graphify upgrade. |
 | A routine `.apx` or SQL graph update asks for an LLM API key | Code relationship updates use the local Graphify CLI and do not need a key. | Run `graphify update .` from the CLI. Do not use the Graphify skill, MCP, or a provider API to update the graph. |
 | Semantic indexing of `app_context/` reports a missing backend | The optional context indexer may use a configured semantic backend; routine code graph updates are unaffected. | Skip semantic context indexing unless it is needed. For `.apx` and SQL changes, use the local CLI command `graphify update .`; no LLM API key is required. |
+| `Refusing to overwrite` from `graphify update` | The new graph is smaller and Graphify cannot account for every lost node; one node is enough, and it refuses again on every run. | `python3 scripts/graphify_refresh.py`. It rebuilds with `--force` and keeps the result only if every existing file that had nodes still has some. A refusal that names missing semantic nodes is left to you. |
 | Pages show as unconnected stubs | Graphify cached results from before the database copy existed. | `scripts/team.sh backup-db`, then `python3 scripts/setup_graphify_apx.py` and `graphify update . --force`. |
 
 ## Still stuck?
