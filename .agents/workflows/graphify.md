@@ -53,6 +53,9 @@ SQL graph updates. Do not add `--code-only`: that would omit `app_context`.
   `graphify update .`. This refreshes AST relationships without an LLM call and
   preserves unchanged semantic context nodes. Do not update through a skill,
   MCP, or provider API.
+- At the start of a conversation the refresh runs through
+  `python3 scripts/graphify_refresh.py`, which also handles a refused smaller
+  graph (see the graphify rules).
 - After changing `app_context/**/*.md`, run `graphify extract .` only when
   optional semantic context indexing is wanted. Semantic hashes make this
   incremental; only changed semantic sources should be redispatched.

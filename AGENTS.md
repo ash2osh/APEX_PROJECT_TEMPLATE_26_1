@@ -156,7 +156,7 @@ it only with the offline `graphify update .`, never the skill, MCP or a provider
 The corpus is a domain allowlist of `apps/`, `database/`
 and `app_context/`, and the graph shows this repository's files, not shared Builder
 state. When the graph exists, each new conversation starts a background
-`graphify update .` (guards in the graphify rules).
+`python3 scripts/graphify_refresh.py` (guards in the graphify rules).
 
 ## Template update check
 
