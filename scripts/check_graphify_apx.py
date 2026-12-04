@@ -99,7 +99,7 @@ def check_files(root: Path, files: list[Path], graph: Path | None = None) -> lis
         # ASHARIF 2026-12-04: a node for a deleted or no longer eligible .apx file is stale, not coverage.
         stale = {
             path for path in represented
-            if path.lower().endswith(".apx") and not path.startswith("../") and path not in selected
+            if path.lower().endswith(".apx") and not path.startswith(("../", "/")) and path not in selected
         }
         errors.extend(
             f"{path}: in graph but not an eligible source (deleted or excluded); rebuild the graph"
