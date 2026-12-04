@@ -1,0 +1,460 @@
+diff --git a/.agents/rules/graphify.md b/.agents/rules/graphify.md
+index 178c4a0..b7bec5c 100644
+--- a/.agents/rules/graphify.md
++++ b/.agents/rules/graphify.md
+@@ -34,4 +34,4 @@ Rules:
+ - After modifying `app_context/**/*.md`, use `graphify extract .` only when semantic context indexing is wanted; that optional indexing may use the configured backend and is separate from routine code graph updates.
+ - After changing `.graphifyignore` or deliberately deleting substantial source, run `graphify extract . --force`, then verify excluded paths are absent and all three retained domain roots remain queryable.
+ - Before `graphify update` or `graphify extract`, run `python3 scripts/setup_graphify_apx.py --verify`. It changes nothing and exits non-zero if a Graphify upgrade has silently reverted the APEXlang integration; reinstall with `python3 scripts/setup_graphify_apx.py` when it does.
+-- Also run `python3 scripts/check_graphify_apx.py` before extraction and `python3 scripts/check_graphify_apx.py --graph graphify-out/graph.json` afterward. Both must pass before reporting APEXlang file coverage: Graphify can exit zero after a per-file parser failure. The checker uses the active CLI detector with saved exclusions and Git-ignore settings from the default `graphify-out/` directory, fails on unavailable/incomplete scans, and changes no repository files. Custom output roots or new CLI corpus overrides require separate coverage verification. It checks parsing and file presence, not semantic completeness, content freshness, or live runtime state.
++- Also run `python3 scripts/check_graphify_apx.py` before extraction and `python3 scripts/check_graphify_apx.py --graph graphify-out/graph.json` afterward. Both must pass before reporting APEXlang file coverage: Graphify can exit zero after a per-file parser failure. The checker uses the active CLI detector with saved exclusions and Git-ignore settings from the default `graphify-out/` directory, fails on unavailable/incomplete scans, and changes no repository files. Custom output roots or new CLI corpus overrides require separate coverage verification. It checks parsing, file presence and stale `.apx` nodes for deleted or excluded files, not semantic completeness, content freshness, or live runtime state.
+diff --git a/scripts/check_graphify_apx.py b/scripts/check_graphify_apx.py
+index 8a4a9fe..17a1ee2 100644
+--- a/scripts/check_graphify_apx.py
++++ b/scripts/check_graphify_apx.py
+@@ -96,13 +96,22 @@ def check_files(root: Path, files: list[Path], graph: Path | None = None) -> lis
+                         continue
+                 represented.add(source_path.as_posix())
+         errors.extend(f"{path}: missing from graph" for path in sorted(selected - represented))
++        # ASHARIF 2026-12-04: a node for a deleted or no longer eligible .apx file is stale, not coverage.
++        stale = {
++            path for path in represented
++            if path.lower().endswith(".apx") and not path.startswith("../") and path not in selected
++        }
++        errors.extend(
++            f"{path}: in graph but not an eligible source (deleted or excluded); rebuild the graph"
++            for path in sorted(stale)
++        )
+     return errors
+ 
+ 
+ def main(argv: list[str] | None = None) -> int:
+     parser = argparse.ArgumentParser(description=__doc__)
+     parser.add_argument("--root", type=Path, default=ROOT)
+-    parser.add_argument("--graph", type=Path, help="also require every eligible .apx source in this graph")
++    parser.add_argument("--graph", type=Path, help="also require every eligible .apx source in this graph, and no stale .apx source")
+     args = parser.parse_args(argv)
+     root = args.root.resolve()
+     try:
+diff --git a/scripts/publish_app.ps1 b/scripts/publish_app.ps1
+index 0cad21e..e1f572a 100644
+--- a/scripts/publish_app.ps1
++++ b/scripts/publish_app.ps1
+@@ -314,6 +314,7 @@ $stampingSource = Join-Path $publishWorkDir "application.apx.stamping"
+ $restoreSource = Join-Path $publishWorkDir "application.apx.restore"
+ $restoreUnstamped = $false
+ $importAttempted = $false
++$baselinePending = $false
+ # Set once the import changed the target and cleared after its verification,
+ # so a failure in between can say what to do next.
+ $importUnverified = $false
+@@ -533,8 +534,12 @@ try {
+     --summary-path (Join-Path $publishWorkDir 'publish-verification.json')
+   if ($LASTEXITCODE -ne 0) { throw 'publish error: application lifecycle verification failed; baseline and recovery evidence retained' }
+   if ($appEnvironment -eq "dev") {
++    # ASHARIF 2026-12-04: the import is verified here; a failed baseline write must say so, not "unverified".
++    $baselinePending = $true
++    $importUnverified = $false
+     & $python.Path @($python.Prefix) @verifyArgs --record-baseline
+     if ($LASTEXITCODE -ne 0) { throw "DEV baseline recording failed with exit code $LASTEXITCODE; recovery evidence retained" }
++    $baselinePending = $false
+   }
+   $importAttempted = $false
+   $importUnverified = $false
+@@ -586,7 +591,11 @@ try {
+     }
+   }
+   Remove-Item -LiteralPath $stdinFile -Force -ErrorAction SilentlyContinue
+-  if ($importAttempted) {
++  if ($baselinePending) {
++    $keepPublishWorkDir = $true
++    [Console]::Error.WriteLine("publish: target import verified.")
++    [Console]::Error.WriteLine("publish: local baseline was NOT recorded; diagnostics retained at $publishWorkDir")
++  } elseif ($importAttempted) {
+     $keepPublishWorkDir = $true
+     [Console]::Error.WriteLine("WARNING: " + "publish: unverified import diagnostics retained at $publishWorkDir")
+   }
+diff --git a/scripts/publish_app.sh b/scripts/publish_app.sh
+index 5fa1e4a..483f352 100755
+--- a/scripts/publish_app.sh
++++ b/scripts/publish_app.sh
+@@ -285,6 +285,7 @@ import_unverified=false
+ # finished it already).
+ import_running=false
+ import_attempted=false
++baseline_pending=false
+ # Set when the pre-publication lifecycle observation fails. Its message names the SQLcl diagnostics file,
+ # so the scratch folder is kept for that file rather than deleted under the message.
+ lifecycle_diagnostics=false
+@@ -359,7 +360,10 @@ cleanup() {
+       fi
+     fi
+   done
+-  if [ "$import_attempted" = true ]; then
++  if [ "$baseline_pending" = true ]; then
++    printf 'publish: target import verified.\n' >&2
++    printf 'publish: local baseline was NOT recorded; diagnostics retained at %s\n' "$staging_dir" >&2
++  elif [ "$import_attempted" = true ]; then
+     printf 'publish: unverified import diagnostics retained at %s\n' "$staging_dir" >&2
+   elif [ "$lifecycle_diagnostics" = true ]; then
+     printf 'publish: lifecycle diagnostics retained at %s\n' "$staging_dir" >&2
+@@ -570,7 +574,11 @@ python3 "$REPO_ROOT/scripts/application_lifecycle.py" verify "${lifecycle_args[@
+   --summary-path "$staging_dir/publish-verification.json" || \
+   fail 'application lifecycle verification failed; baseline and recovery evidence retained'
+ if [ "$app_environment" = dev ]; then
++  # ASHARIF 2026-12-04: the import is verified here; a failed baseline write must say so, not "unverified".
++  baseline_pending=true
++  import_unverified=false
+   python3 "$REPO_ROOT/scripts/verify_publish_state.py" "${verify_args[@]}" --record-baseline
++  baseline_pending=false
+ fi
+ import_attempted=false
+ import_unverified=false
+diff --git a/scripts/upgrade_template.py b/scripts/upgrade_template.py
+index 9ad37eb..a27764a 100644
+--- a/scripts/upgrade_template.py
++++ b/scripts/upgrade_template.py
+@@ -557,8 +557,9 @@ def plan_upgrade(
+                 raise UpgradeError(f"pending {CONFLICT_SUFFIX} file already exists: {path}{CONFLICT_SUFFIX}")
+         actions.append(Action(kind, path, local))
+ 
++    # ASHARIF 2026-12-04: a downstream placeholder takes ownership before retired paths are removed.
+     for path, last in sorted(installed.items()):
+-        if path in current_files:
++        if path in current_files or path in placeholders:
+             continue
+         target = safe_project_path(project_root, path)
+         local_pair = sha256_pair(target)
+@@ -631,6 +632,7 @@ def apply_actions(
+     lock_hash is the lock file's hash when it was read (None when absent, ""
+     when not recorded); a lock changed since then is refused, not overwritten.
+     """
++    placeholders = {action.path for action in actions if action.kind in {"PLACEHOLDER", "KEEP-PLACEHOLDER"}}
+     writes: dict[str, tuple[bytes, int]] = {}
+     deletes: set[str] = set()
+     conflict_candidates: set[str] = set()
+@@ -653,6 +655,8 @@ def apply_actions(
+             writes[conflict_path] = _read_template_bytes(template_root, action.path)
+             planned_local[conflict_path] = None
+         elif action.kind == "DELETE":
++            if action.path in placeholders:
++                raise UpgradeError(f"upgrade plan also lists a deletion as a placeholder: {action.path}")
+             deletes.add(action.path)
+             if action.local != "":
+                 planned_local[action.path] = action.local
+@@ -801,6 +805,7 @@ def main(argv: list[str] | None = None) -> int:
+     parser.add_argument("--ref", help="template branch, tag, or commit (default: recorded templateRef, then the source's default branch)")
+     parser.add_argument("--dry-run", action="store_true", help="print the plan without changing files")
+     args = parser.parse_args(argv)
++    installed = False
+ 
+     try:
+         if args.source is not None:
+@@ -875,6 +880,7 @@ def main(argv: list[str] | None = None) -> int:
+                 print(f"{action.kind} {action.path}")
+             if not args.dry_run:
+                 apply_actions(project_root, template_root, actions, source, commit, new_lock, lock_hash=lock_hash, template_ref=chosen_ref)
++                installed = True
+                 _post_upgrade_sync(project_root, actions)
+     except UpgradeError as exc:
+         print(f"template upgrade error: {exc}", file=sys.stderr)
+@@ -883,7 +889,10 @@ def main(argv: list[str] | None = None) -> int:
+         print(f"template upgrade error: {exc}", file=sys.stderr)
+         return 2
+     except KeyboardInterrupt:
+-        print("template upgrade interrupted; the project was left as it was", file=sys.stderr)
++        if installed:
++            print("template upgrade was installed; optional post-upgrade refresh was interrupted", file=sys.stderr)
++        else:
++            print("template upgrade interrupted; the project was left as it was", file=sys.stderr)
+         return 130
+ 
+     counts: dict[str, int] = {}
+diff --git a/tests/test_publish_lifecycle_gate.py b/tests/test_publish_lifecycle_gate.py
+index d53ee12..cc809f7 100644
+--- a/tests/test_publish_lifecycle_gate.py
++++ b/tests/test_publish_lifecycle_gate.py
+@@ -19,7 +19,7 @@ def pwsh_7_4_or_newer():
+     if not executable:
+         return None
+     result = subprocess.run([executable, '-NoProfile', '-Command', '$PSVersionTable.PSVersion.ToString()'],
+-                            text=True, capture_output=True, check=False)
++                            text=True, capture_output=True, check=False, encoding="utf-8")
+     parts = result.stdout.strip().split('.')
+     if result.returncode != 0 or len(parts) < 2 or not (parts[0].isdigit() and parts[1].isdigit()):
+         return None
+@@ -39,7 +39,7 @@ class PublishLifecycleGateTests(unittest.TestCase):
+             fixture = test_publish_cli.PublishAppCliTests()
+             runner, _, _, environment, app, state = fixture.make_stateful_dev_fixture(root)
+             environment['PROJECT_ENV_FILE'] = str(root / '.env')
+-            (root / 'scripts/application_lifecycle.sql').write_text('-- fixture\n')
++            (root / 'scripts/application_lifecycle.sql').write_text('-- fixture\n', encoding="utf-8")
+             # The same refusal as the test above: the capture names its SQLcl diagnostics file and exits 2.
+             (root / 'scripts/application_lifecycle.py').write_text(
+                 'import sys\nfrom pathlib import Path\n'
+@@ -49,8 +49,8 @@ class PublishLifecycleGateTests(unittest.TestCase):
+                 ' log.write_text("ORA-20018: Lifecycle adapter requires APEX 26.1 or 26.2; found 26.3.0\\n")\n'
+                 ' sys.stderr.write("lifecycle: SQLcl exited with status 2; diagnostics: "+str(log)+"\\n")\n'
+                 ' raise SystemExit(2)\n'
+-            )
+-            imports_before = (state / 'import-count.txt').read_text() if (state / 'import-count.txt').exists() else ''
++            , encoding="utf-8")
++            imports_before = (state / 'import-count.txt').read_text(encoding="utf-8") if (state / 'import-count.txt').exists() else ''
+             original = (app / 'apex-team-export.json').read_bytes()
+             script = runner.with_suffix('.ps1')
+             # The preference is set in the calling session and inherited by the script it invokes with &. First, a probe
+@@ -64,12 +64,12 @@ class PublishLifecycleGateTests(unittest.TestCase):
+                        f"if (-not (Test-Path -LiteralPath '{probe}')) {{ exit 97 }}; "
+                        f"& '{script}' 100")
+             result = subprocess.run([pwsh, '-NoProfile', '-Command', wrapper], cwd=root, env=environment,
+-                                    text=True, capture_output=True)
++                                    text=True, capture_output=True, encoding="utf-8")
+             output = result.stdout + result.stderr
+             self.assertTrue(probe.exists(), 'the native-error preference did not make a non-zero native exit terminate on '
+                             'this PowerShell, so the capture case is not exercised: ' + output)
+             self.assertNotEqual(result.returncode, 0, output)
+-            imports_after = (state / 'import-count.txt').read_text() if (state / 'import-count.txt').exists() else ''
++            imports_after = (state / 'import-count.txt').read_text(encoding="utf-8") if (state / 'import-count.txt').exists() else ''
+             self.assertEqual(imports_after, imports_before, 'a refused capture must not import')
+             self.assertEqual((app / 'apex-team-export.json').read_bytes(), original)
+             retained = list((root / 'scratch').glob('apex-publish*'))
+@@ -92,7 +92,7 @@ class PublishLifecycleGateTests(unittest.TestCase):
+                     environment['LIFECYCLE_GATE_MODE'] = mode
+                     if mode == 'source-mismatch':
+                         environment['FAKE_EXPORT_MISMATCH'] = '1'
+-                    (root / 'scripts/application_lifecycle.sql').write_text('-- fixture\n')
++                    (root / 'scripts/application_lifecycle.sql').write_text('-- fixture\n', encoding="utf-8")
+                     (root / 'scripts/application_lifecycle.py').write_text(
+                         'import sys,json,os\nfrom pathlib import Path\n'
+                         'a=sys.argv;r=Path(a[a.index("--run-dir")+1]);r.mkdir(parents=True,exist_ok=True)\n'
+@@ -103,23 +103,62 @@ class PublishLifecycleGateTests(unittest.TestCase):
+                         ' p=Path(a[a.index("--summary-path")+1]);d=json.loads(p.read_text());d["lifecycleStatus"]="attention";p.write_text(json.dumps(d))\n'
+                         ' if os.environ["LIFECYCLE_GATE_MODE"]=="post-attention":raise SystemExit(2)\n'
+                         'if a[1]=="restore-automations" and os.environ["LIFECYCLE_GATE_MODE"]=="restore-failure":raise SystemExit(2)\n'
+-                    )
++                    , encoding="utf-8")
+                     original = (app / 'apex-team-export.json').read_bytes()
+                     script = runner if engine == 'bash' else runner.with_suffix('.ps1')
+                     result = subprocess.run([*launcher, str(script), '100'], cwd=root, env=environment,
+-                                            text=True, capture_output=True)
++                                            text=True, capture_output=True, encoding="utf-8")
+                     self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+-                    self.assertEqual((state / 'import-count.txt').read_text().strip(), '1')
++                    self.assertEqual((state / 'import-count.txt').read_text(encoding="utf-8").strip(), '1')
+                     self.assertEqual((app / 'apex-team-export.json').read_bytes(), original,
+                                      'failed lifecycle/source verification must not advance the DEV baseline')
+                     retained = list((root / 'scratch').glob('apex-publish*'))
+                     self.assertEqual(len(retained), 1, 'attempted unverified imports must retain diagnostics')
+                     self.assertTrue((retained[0] / 'lifecycle-before/lifecycle-snapshot.json').exists())
+                     self.assertTrue((retained[0] / 'sqlcl-output.log').exists(), 'the import transcript must survive cleanup')
+-                    summary = json.loads((retained[0] / 'publish-verification.json').read_text())
++                    summary = json.loads((retained[0] / 'publish-verification.json').read_text(encoding="utf-8"))
+                     self.assertEqual(summary['sourceVerified'], mode == 'post-attention')
+                     self.assertEqual(summary['lifecycleStatus'], 'attention' if mode == 'post-attention' else 'unavailable')
+ 
++    def assert_baseline_failure_retains_verified_import(self, launcher, extension):
++        with tempfile.TemporaryDirectory() as temporary:
++            root = Path(temporary)
++            fixture = test_publish_cli.PublishAppCliTests()
++            runner, _, _, environment, app, state = fixture.make_stateful_dev_fixture(root)
++            environment["PROJECT_ENV_FILE"] = str(root / ".env")
++            verifier = root / "scripts/verify_publish_state.py"
++            verifier.write_text(verifier.read_text(encoding="utf-8").replace(
++                'if __name__ == "__main__":',
++                'if __name__ == "__main__" and "--record-baseline" in sys.argv:\n    raise SystemExit(2)\n\n'
++                'if __name__ == "__main__":',
++            ), encoding="utf-8")
++            original = (app / "apex-team-export.json").read_bytes()
++            result = subprocess.run([*launcher, str(runner.with_suffix(extension)), "100"],
++                                    cwd=root, env=environment, text=True, capture_output=True, encoding="utf-8")
++            self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
++            self.assertEqual((state / "import-count.txt").read_text(encoding="utf-8").strip(), "1")
++            self.assertEqual((app / "apex-team-export.json").read_bytes(), original)
++            retained = list((root / "scratch").glob("apex-publish*"))
++            self.assertEqual(len(retained), 1, result.stdout + result.stderr)
++            self.assertIn("target import verified", result.stderr)
++            self.assertIn("local baseline was NOT recorded", result.stderr)
++            # A verified import must not be reported as unverified.
++            self.assertNotIn("not verified", result.stderr)
++            self.assertNotIn("unverified import", result.stderr)
++            # Git Bash on Windows prints /tmp/... for the same folder, so match its unique name.
++            self.assertIn("diagnostics retained at ", result.stderr)
++            self.assertIn(retained[0].name, result.stderr)
++            self.assertTrue(json.loads((retained[0] / "publish-verification.json").read_text(encoding="utf-8"))["sourceVerified"])
++
++    def test_bash_baseline_failure_retains_verified_import(self):
++        self.assert_baseline_failure_retains_verified_import([BASH], ".sh")
++
++    def test_powershell_baseline_failure_retains_verified_import(self):
++        pwsh = _test_subprocess_safety.working_pwsh()
++        if not pwsh:
++            self.skipTest("PowerShell unavailable")
++        self.assert_baseline_failure_retains_verified_import([pwsh, "-NoProfile", "-File"], ".ps1")
++
+     def test_lifecycle_refusal_keeps_the_diagnostics_its_message_names_in_both_shells(self):
+         launchers = [('bash', [BASH])]
+         if _test_subprocess_safety.working_pwsh():
+@@ -130,7 +169,7 @@ class PublishLifecycleGateTests(unittest.TestCase):
+                 fixture = test_publish_cli.PublishAppCliTests()
+                 runner, _, _, environment, app, state = fixture.make_stateful_dev_fixture(root)
+                 environment['PROJECT_ENV_FILE'] = str(root / '.env')
+-                (root / 'scripts/application_lifecycle.sql').write_text('-- fixture\n')
++                (root / 'scripts/application_lifecycle.sql').write_text('-- fixture\n', encoding="utf-8")
+                 # The capture refuses the way the 26.1 adapter does on an unsupported release: it names its
+                 # SQLcl diagnostics file on stderr and exits 2, as application_lifecycle.py does.
+                 (root / 'scripts/application_lifecycle.py').write_text(
+@@ -141,16 +180,16 @@ class PublishLifecycleGateTests(unittest.TestCase):
+                     ' log.write_text("ORA-20018: Lifecycle adapter requires APEX 26.1 or 26.2; found 26.3.0\\n")\n'
+                     ' sys.stderr.write("lifecycle: SQLcl exited with status 2; diagnostics: "+str(log)+"\\n")\n'
+                     ' raise SystemExit(2)\n'
+-                )
+-                imports_before = (state / 'import-count.txt').read_text() if (state / 'import-count.txt').exists() else ''
++                , encoding="utf-8")
++                imports_before = (state / 'import-count.txt').read_text(encoding="utf-8") if (state / 'import-count.txt').exists() else ''
+                 original = (app / 'apex-team-export.json').read_bytes()
+                 script = runner if engine == 'bash' else runner.with_suffix('.ps1')
+                 result = subprocess.run([*launcher, str(script), '100'], cwd=root, env=environment,
+-                                        text=True, capture_output=True)
++                                        text=True, capture_output=True, encoding="utf-8")
+                 output = result.stdout + result.stderr
+                 self.assertNotEqual(result.returncode, 0, output)
+                 self.assertIn('nothing imported', output)
+-                imports_after = (state / 'import-count.txt').read_text() if (state / 'import-count.txt').exists() else ''
++                imports_after = (state / 'import-count.txt').read_text(encoding="utf-8") if (state / 'import-count.txt').exists() else ''
+                 self.assertEqual(imports_after, imports_before, 'a refused capture must not import')
+                 self.assertEqual((app / 'apex-team-export.json').read_bytes(), original)
+                 retained = list((root / 'scratch').glob('apex-publish*'))
+@@ -176,7 +215,7 @@ class PublishLifecycleGateTests(unittest.TestCase):
+                     original = (app / 'apex-team-export.json').read_bytes()
+                     script = runner if engine == 'bash' else runner.with_suffix('.ps1')
+                     result = subprocess.run([*launcher, str(script), '100'], cwd=root, env=environment,
+-                                            text=True, capture_output=True)
++                                            text=True, capture_output=True, encoding="utf-8")
+                     self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                     self.assertIn('application lifecycle helpers are unavailable', result.stdout + result.stderr)
+                     self.assertEqual((state / 'import-count.txt').read_text(encoding='utf-8').strip(), '0')
+@@ -198,7 +237,7 @@ class PublishLifecycleGateTests(unittest.TestCase):
+                         helper.unlink()
+                 script = runner if engine == 'bash' else runner.with_suffix('.ps1')
+                 result = subprocess.run([*launcher, str(script), '100', '--describe'], cwd=root, env=environment,
+-                                        text=True, capture_output=True)
++                                        text=True, capture_output=True, encoding="utf-8")
+                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                 self.assertIn('DEMO', result.stdout)
+ 
+@@ -223,7 +262,7 @@ class PublishLifecycleGateTests(unittest.TestCase):
+                         shutil.copy2(ROOT / 'scripts' / 'template_release.ps1', root / 'scripts' / 'template_release.ps1')
+                 script = runner if engine == 'bash' else runner.with_suffix('.ps1')
+                 result = subprocess.run([*launcher, str(script), '100', '--env', 'staging', '-y'], cwd=root, env=environment,
+-                                        text=True, capture_output=True)
++                                        text=True, capture_output=True, encoding="utf-8")
+                 self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                 self.assertIn('application lifecycle helpers are unavailable', result.stdout + result.stderr)
+                 self.assertFalse(sql_log.exists(), 'missing lifecycle helpers must prevent the import')
+diff --git a/tests/test_upgrade_template.py b/tests/test_upgrade_template.py
+index 3bbdf83..30ca394 100644
+--- a/tests/test_upgrade_template.py
++++ b/tests/test_upgrade_template.py
+@@ -906,6 +906,42 @@ class UpgradeTemplateTests(unittest.TestCase):
+         self.assertIn("PLACEHOLDER AGENTS.project.md", result.stdout)
+         self.assertEqual(self.read("AGENTS.project.md"), "<!-- placeholder v2 -->\n")
+ 
++    def test_template_owned_file_becoming_placeholder_is_preserved(self) -> None:
++        self.adopt()
++        path = "scripts/old.sh"
++        manifest = {**MANIFEST, "upstream": str(self.template),
++                    "templateOwned": [name for name in MANIFEST["templateOwned"] if name != "scripts/**"]
++                    + ["scripts/tool.sh"],
++                    "projectOwned": [*MANIFEST["projectOwned"], path]}
++        self.release_v2({"template-manifest.json": json.dumps(manifest), path: "echo placeholder\n"})
++        result = self.upgrade()
++        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
++        self.assertIn(f"KEEP-PLACEHOLDER {path}", result.stdout)
++        self.assertNotIn(f"DELETE {path}", result.stdout)
++        self.assertEqual(self.read(path), "echo old\n")
++        self.assertNotIn(path, json.loads(self.read(".template-lock.json"))["files"])
++
++    def test_apply_refuses_delete_conflicting_with_placeholder(self) -> None:
++        path = "scripts/old.sh"
++        digest = hashlib.sha256((self.project / path).read_bytes()).hexdigest()
++        actions = [upgrade_engine.Action("DELETE", path, digest),
++                   upgrade_engine.Action("KEEP-PLACEHOLDER", path, digest)]
++        with self.assertRaisesRegex(upgrade_engine.UpgradeError, "placeholder"):
++            upgrade_engine.apply_actions(self.project, self.template, actions, str(self.template), "commit", {})
++        self.assertEqual(self.read(path), "echo old\n")
++
++    def test_interrupted_post_upgrade_refresh_reports_installed_files(self) -> None:
++        self.adopt()
++        self.release_v2({"scripts/tool.sh": "echo v2\n"})
++        errors = io.StringIO()
++        with patch.object(upgrade_engine, "_post_upgrade_sync", side_effect=KeyboardInterrupt):
++            with contextlib.redirect_stderr(errors), contextlib.redirect_stdout(io.StringIO()):
++                result = upgrade_engine.main(["--project-root", str(self.project), "--source", str(self.template)])
++        self.assertEqual(result, 130, errors.getvalue())
++        self.assertEqual(self.read("scripts/tool.sh"), "echo v2\n")
++        self.assertIn("upgrade was installed", errors.getvalue())
++        self.assertIn("refresh was interrupted", errors.getvalue())
++
+     def test_files_removed_upstream_are_deleted_only_when_unmodified(self) -> None:
+         self.adopt()
+         write(self.project, {"scripts/tool.sh": "echo ours\n"})
+diff --git a/tests/test_check_graphify_stale.py b/tests/test_check_graphify_stale.py
+new file mode 100644
+index 0000000..2c3194d
+--- /dev/null
++++ b/tests/test_check_graphify_stale.py
+@@ -0,0 +1,54 @@
++"""26.1-owned: the graph coverage check refuses nodes for deleted or excluded .apx sources."""
++import importlib.util
++import io
++import json
++import sys
++import tempfile
++import unittest
++from contextlib import redirect_stdout
++from pathlib import Path
++from unittest import mock
++
++ROOT = Path(__file__).resolve().parents[1]
++
++
++def load_checker():
++    spec = importlib.util.spec_from_file_location("stale_check_graphify_apx", ROOT / "scripts/check_graphify_apx.py")
++    assert spec and spec.loader
++    module = importlib.util.module_from_spec(spec)
++    with mock.patch.object(sys, "path", [str(ROOT / "scripts"), *sys.path]):
++        spec.loader.exec_module(module)
++    return module
++
++
++class StaleGraphSourceTests(unittest.TestCase):
++    def setUp(self):
++        self.checker = load_checker()
++        temp = tempfile.TemporaryDirectory()
++        self.addCleanup(temp.cleanup)
++        self.root = Path(temp.name)
++        self.path = self.root / "apps/DEMO/102/pages/page.apx"
++        self.path.parent.mkdir(parents=True)
++        self.path.write_text("page 4 (\n)\n", encoding="utf-8")
++        self.graph = self.root / "graph.json"
++
++    def run_check(self, sources):
++        self.graph.write_text(json.dumps({"nodes": [{"source_file": s} for s in sources], "links": []}),
++                              encoding="utf-8")
++        output = io.StringIO()
++        with mock.patch.object(self.checker, "scan_files", return_value=[self.path]), redirect_stdout(output):
++            status = self.checker.main(["--root", str(self.root), "--graph", str(self.graph)])
++        return status, output.getvalue()
++
++    def test_node_for_deleted_source_fails(self):
++        status, output = self.run_check(["apps/DEMO/102/pages/page.apx", "apps/DEMO/102/pages/removed.apx"])
++        self.assertEqual(1, status, output)
++        self.assertIn("apps/DEMO/102/pages/removed.apx: in graph but not an eligible source", output)
++
++    def test_non_apx_and_outside_nodes_are_left_alone(self):
++        status, output = self.run_check(["apps/DEMO/102/pages/page.apx", "docs/notes.md", "/elsewhere/x.apx"])
++        self.assertEqual(0, status, output)
++
++
++if __name__ == "__main__":
++    unittest.main()

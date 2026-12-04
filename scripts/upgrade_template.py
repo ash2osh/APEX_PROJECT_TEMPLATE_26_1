@@ -557,8 +557,9 @@ def plan_upgrade(
                 raise UpgradeError(f"pending {CONFLICT_SUFFIX} file already exists: {path}{CONFLICT_SUFFIX}")
         actions.append(Action(kind, path, local))
 
+    # ASHARIF 2026-12-04: a downstream placeholder takes ownership before retired paths are removed.
     for path, last in sorted(installed.items()):
-        if path in current_files:
+        if path in current_files or path in placeholders:
             continue
         target = safe_project_path(project_root, path)
         local_pair = sha256_pair(target)
@@ -631,6 +632,7 @@ def apply_actions(
     lock_hash is the lock file's hash when it was read (None when absent, ""
     when not recorded); a lock changed since then is refused, not overwritten.
     """
+    placeholders = {action.path for action in actions if action.kind in {"PLACEHOLDER", "KEEP-PLACEHOLDER"}}
     writes: dict[str, tuple[bytes, int]] = {}
     deletes: set[str] = set()
     conflict_candidates: set[str] = set()
@@ -653,6 +655,8 @@ def apply_actions(
             writes[conflict_path] = _read_template_bytes(template_root, action.path)
             planned_local[conflict_path] = None
         elif action.kind == "DELETE":
+            if action.path in placeholders:
+                raise UpgradeError(f"upgrade plan also lists a deletion as a placeholder: {action.path}")
             deletes.add(action.path)
             if action.local != "":
                 planned_local[action.path] = action.local
@@ -801,6 +805,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--ref", help="template branch, tag, or commit (default: recorded templateRef, then the source's default branch)")
     parser.add_argument("--dry-run", action="store_true", help="print the plan without changing files")
     args = parser.parse_args(argv)
+    installed = False
 
     try:
         if args.source is not None:
@@ -875,6 +880,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"{action.kind} {action.path}")
             if not args.dry_run:
                 apply_actions(project_root, template_root, actions, source, commit, new_lock, lock_hash=lock_hash, template_ref=chosen_ref)
+                installed = True
                 _post_upgrade_sync(project_root, actions)
     except UpgradeError as exc:
         print(f"template upgrade error: {exc}", file=sys.stderr)
@@ -883,7 +889,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"template upgrade error: {exc}", file=sys.stderr)
         return 2
     except KeyboardInterrupt:
-        print("template upgrade interrupted; the project was left as it was", file=sys.stderr)
+        if installed:
+            print("template upgrade was installed; optional post-upgrade refresh was interrupted", file=sys.stderr)
+        else:
+            print("template upgrade interrupted; the project was left as it was", file=sys.stderr)
         return 130
 
     counts: dict[str, int] = {}

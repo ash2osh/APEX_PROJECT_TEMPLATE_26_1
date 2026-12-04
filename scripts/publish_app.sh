@@ -285,6 +285,7 @@ import_unverified=false
 # finished it already).
 import_running=false
 import_attempted=false
+baseline_pending=false
 # Set when the pre-publication lifecycle observation fails. Its message names the SQLcl diagnostics file,
 # so the scratch folder is kept for that file rather than deleted under the message.
 lifecycle_diagnostics=false
@@ -359,7 +360,10 @@ cleanup() {
       fi
     fi
   done
-  if [ "$import_attempted" = true ]; then
+  if [ "$baseline_pending" = true ]; then
+    printf 'publish: target import verified.\n' >&2
+    printf 'publish: local baseline was NOT recorded; diagnostics retained at %s\n' "$staging_dir" >&2
+  elif [ "$import_attempted" = true ]; then
     printf 'publish: unverified import diagnostics retained at %s\n' "$staging_dir" >&2
   elif [ "$lifecycle_diagnostics" = true ]; then
     printf 'publish: lifecycle diagnostics retained at %s\n' "$staging_dir" >&2
@@ -570,7 +574,11 @@ python3 "$REPO_ROOT/scripts/application_lifecycle.py" verify "${lifecycle_args[@
   --summary-path "$staging_dir/publish-verification.json" || \
   fail 'application lifecycle verification failed; baseline and recovery evidence retained'
 if [ "$app_environment" = dev ]; then
+  # ASHARIF 2026-12-04: the import is verified here; a failed baseline write must say so, not "unverified".
+  baseline_pending=true
+  import_unverified=false
   python3 "$REPO_ROOT/scripts/verify_publish_state.py" "${verify_args[@]}" --record-baseline
+  baseline_pending=false
 fi
 import_attempted=false
 import_unverified=false
