@@ -906,6 +906,42 @@ class UpgradeTemplateTests(unittest.TestCase):
         self.assertIn("PLACEHOLDER AGENTS.project.md", result.stdout)
         self.assertEqual(self.read("AGENTS.project.md"), "<!-- placeholder v2 -->\n")
 
+    def test_template_owned_file_becoming_placeholder_is_preserved(self) -> None:
+        self.adopt()
+        path = "scripts/old.sh"
+        manifest = {**MANIFEST, "upstream": str(self.template),
+                    "templateOwned": [name for name in MANIFEST["templateOwned"] if name != "scripts/**"]
+                    + ["scripts/tool.sh"],
+                    "projectOwned": [*MANIFEST["projectOwned"], path]}
+        self.release_v2({"template-manifest.json": json.dumps(manifest), path: "echo placeholder\n"})
+        result = self.upgrade()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(f"KEEP-PLACEHOLDER {path}", result.stdout)
+        self.assertNotIn(f"DELETE {path}", result.stdout)
+        self.assertEqual(self.read(path), "echo old\n")
+        self.assertNotIn(path, json.loads(self.read(".template-lock.json"))["files"])
+
+    def test_apply_refuses_delete_conflicting_with_placeholder(self) -> None:
+        path = "scripts/old.sh"
+        digest = hashlib.sha256((self.project / path).read_bytes()).hexdigest()
+        actions = [upgrade_engine.Action("DELETE", path, digest),
+                   upgrade_engine.Action("KEEP-PLACEHOLDER", path, digest)]
+        with self.assertRaisesRegex(upgrade_engine.UpgradeError, "placeholder"):
+            upgrade_engine.apply_actions(self.project, self.template, actions, str(self.template), "commit", {})
+        self.assertEqual(self.read(path), "echo old\n")
+
+    def test_interrupted_post_upgrade_refresh_reports_installed_files(self) -> None:
+        self.adopt()
+        self.release_v2({"scripts/tool.sh": "echo v2\n"})
+        errors = io.StringIO()
+        with patch.object(upgrade_engine, "_post_upgrade_sync", side_effect=KeyboardInterrupt):
+            with contextlib.redirect_stderr(errors), contextlib.redirect_stdout(io.StringIO()):
+                result = upgrade_engine.main(["--project-root", str(self.project), "--source", str(self.template)])
+        self.assertEqual(result, 130, errors.getvalue())
+        self.assertEqual(self.read("scripts/tool.sh"), "echo v2\n")
+        self.assertIn("upgrade was installed", errors.getvalue())
+        self.assertIn("refresh was interrupted", errors.getvalue())
+
     def test_files_removed_upstream_are_deleted_only_when_unmodified(self) -> None:
         self.adopt()
         write(self.project, {"scripts/tool.sh": "echo ours\n"})

@@ -314,6 +314,7 @@ $stampingSource = Join-Path $publishWorkDir "application.apx.stamping"
 $restoreSource = Join-Path $publishWorkDir "application.apx.restore"
 $restoreUnstamped = $false
 $importAttempted = $false
+$baselinePending = $false
 # Set once the import changed the target and cleared after its verification,
 # so a failure in between can say what to do next.
 $importUnverified = $false
@@ -533,8 +534,12 @@ try {
     --summary-path (Join-Path $publishWorkDir 'publish-verification.json')
   if ($LASTEXITCODE -ne 0) { throw 'publish error: application lifecycle verification failed; baseline and recovery evidence retained' }
   if ($appEnvironment -eq "dev") {
+    # ASHARIF 2026-12-04: the import is verified here; a failed baseline write must say so, not "unverified".
+    $baselinePending = $true
+    $importUnverified = $false
     & $python.Path @($python.Prefix) @verifyArgs --record-baseline
     if ($LASTEXITCODE -ne 0) { throw "DEV baseline recording failed with exit code $LASTEXITCODE; recovery evidence retained" }
+    $baselinePending = $false
   }
   $importAttempted = $false
   $importUnverified = $false
@@ -586,7 +591,11 @@ try {
     }
   }
   Remove-Item -LiteralPath $stdinFile -Force -ErrorAction SilentlyContinue
-  if ($importAttempted) {
+  if ($baselinePending) {
+    $keepPublishWorkDir = $true
+    [Console]::Error.WriteLine("publish: target import verified.")
+    [Console]::Error.WriteLine("publish: local baseline was NOT recorded; diagnostics retained at $publishWorkDir")
+  } elseif ($importAttempted) {
     $keepPublishWorkDir = $true
     [Console]::Error.WriteLine("WARNING: " + "publish: unverified import diagnostics retained at $publishWorkDir")
   }

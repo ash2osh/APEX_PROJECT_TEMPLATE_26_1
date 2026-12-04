@@ -19,7 +19,7 @@ def pwsh_7_4_or_newer():
     if not executable:
         return None
     result = subprocess.run([executable, '-NoProfile', '-Command', '$PSVersionTable.PSVersion.ToString()'],
-                            text=True, capture_output=True, check=False)
+                            text=True, capture_output=True, check=False, encoding="utf-8")
     parts = result.stdout.strip().split('.')
     if result.returncode != 0 or len(parts) < 2 or not (parts[0].isdigit() and parts[1].isdigit()):
         return None
@@ -39,7 +39,7 @@ class PublishLifecycleGateTests(unittest.TestCase):
             fixture = test_publish_cli.PublishAppCliTests()
             runner, _, _, environment, app, state = fixture.make_stateful_dev_fixture(root)
             environment['PROJECT_ENV_FILE'] = str(root / '.env')
-            (root / 'scripts/application_lifecycle.sql').write_text('-- fixture\n')
+            (root / 'scripts/application_lifecycle.sql').write_text('-- fixture\n', encoding="utf-8")
             # The same refusal as the test above: the capture names its SQLcl diagnostics file and exits 2.
             (root / 'scripts/application_lifecycle.py').write_text(
                 'import sys\nfrom pathlib import Path\n'
@@ -49,8 +49,8 @@ class PublishLifecycleGateTests(unittest.TestCase):
                 ' log.write_text("ORA-20018: Lifecycle adapter requires APEX 26.1 or 26.2; found 26.3.0\\n")\n'
                 ' sys.stderr.write("lifecycle: SQLcl exited with status 2; diagnostics: "+str(log)+"\\n")\n'
                 ' raise SystemExit(2)\n'
-            )
-            imports_before = (state / 'import-count.txt').read_text() if (state / 'import-count.txt').exists() else ''
+            , encoding="utf-8")
+            imports_before = (state / 'import-count.txt').read_text(encoding="utf-8") if (state / 'import-count.txt').exists() else ''
             original = (app / 'apex-team-export.json').read_bytes()
             script = runner.with_suffix('.ps1')
             # The preference is set in the calling session and inherited by the script it invokes with &. First, a probe
@@ -64,12 +64,12 @@ class PublishLifecycleGateTests(unittest.TestCase):
                        f"if (-not (Test-Path -LiteralPath '{probe}')) {{ exit 97 }}; "
                        f"& '{script}' 100")
             result = subprocess.run([pwsh, '-NoProfile', '-Command', wrapper], cwd=root, env=environment,
-                                    text=True, capture_output=True)
+                                    text=True, capture_output=True, encoding="utf-8")
             output = result.stdout + result.stderr
             self.assertTrue(probe.exists(), 'the native-error preference did not make a non-zero native exit terminate on '
                             'this PowerShell, so the capture case is not exercised: ' + output)
             self.assertNotEqual(result.returncode, 0, output)
-            imports_after = (state / 'import-count.txt').read_text() if (state / 'import-count.txt').exists() else ''
+            imports_after = (state / 'import-count.txt').read_text(encoding="utf-8") if (state / 'import-count.txt').exists() else ''
             self.assertEqual(imports_after, imports_before, 'a refused capture must not import')
             self.assertEqual((app / 'apex-team-export.json').read_bytes(), original)
             retained = list((root / 'scratch').glob('apex-publish*'))
@@ -92,7 +92,7 @@ class PublishLifecycleGateTests(unittest.TestCase):
                     environment['LIFECYCLE_GATE_MODE'] = mode
                     if mode == 'source-mismatch':
                         environment['FAKE_EXPORT_MISMATCH'] = '1'
-                    (root / 'scripts/application_lifecycle.sql').write_text('-- fixture\n')
+                    (root / 'scripts/application_lifecycle.sql').write_text('-- fixture\n', encoding="utf-8")
                     (root / 'scripts/application_lifecycle.py').write_text(
                         'import sys,json,os\nfrom pathlib import Path\n'
                         'a=sys.argv;r=Path(a[a.index("--run-dir")+1]);r.mkdir(parents=True,exist_ok=True)\n'
@@ -103,22 +103,61 @@ class PublishLifecycleGateTests(unittest.TestCase):
                         ' p=Path(a[a.index("--summary-path")+1]);d=json.loads(p.read_text());d["lifecycleStatus"]="attention";p.write_text(json.dumps(d))\n'
                         ' if os.environ["LIFECYCLE_GATE_MODE"]=="post-attention":raise SystemExit(2)\n'
                         'if a[1]=="restore-automations" and os.environ["LIFECYCLE_GATE_MODE"]=="restore-failure":raise SystemExit(2)\n'
-                    )
+                    , encoding="utf-8")
                     original = (app / 'apex-team-export.json').read_bytes()
                     script = runner if engine == 'bash' else runner.with_suffix('.ps1')
                     result = subprocess.run([*launcher, str(script), '100'], cwd=root, env=environment,
-                                            text=True, capture_output=True)
+                                            text=True, capture_output=True, encoding="utf-8")
                     self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-                    self.assertEqual((state / 'import-count.txt').read_text().strip(), '1')
+                    self.assertEqual((state / 'import-count.txt').read_text(encoding="utf-8").strip(), '1')
                     self.assertEqual((app / 'apex-team-export.json').read_bytes(), original,
                                      'failed lifecycle/source verification must not advance the DEV baseline')
                     retained = list((root / 'scratch').glob('apex-publish*'))
                     self.assertEqual(len(retained), 1, 'attempted unverified imports must retain diagnostics')
                     self.assertTrue((retained[0] / 'lifecycle-before/lifecycle-snapshot.json').exists())
                     self.assertTrue((retained[0] / 'sqlcl-output.log').exists(), 'the import transcript must survive cleanup')
-                    summary = json.loads((retained[0] / 'publish-verification.json').read_text())
+                    summary = json.loads((retained[0] / 'publish-verification.json').read_text(encoding="utf-8"))
                     self.assertEqual(summary['sourceVerified'], mode == 'post-attention')
                     self.assertEqual(summary['lifecycleStatus'], 'attention' if mode == 'post-attention' else 'unavailable')
+
+    def assert_baseline_failure_retains_verified_import(self, launcher, extension):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            fixture = test_publish_cli.PublishAppCliTests()
+            runner, _, _, environment, app, state = fixture.make_stateful_dev_fixture(root)
+            environment["PROJECT_ENV_FILE"] = str(root / ".env")
+            verifier = root / "scripts/verify_publish_state.py"
+            verifier.write_text(verifier.read_text(encoding="utf-8").replace(
+                'if __name__ == "__main__":',
+                'if __name__ == "__main__" and "--record-baseline" in sys.argv:\n    raise SystemExit(2)\n\n'
+                'if __name__ == "__main__":',
+            ), encoding="utf-8")
+            original = (app / "apex-team-export.json").read_bytes()
+            result = subprocess.run([*launcher, str(runner.with_suffix(extension)), "100"],
+                                    cwd=root, env=environment, text=True, capture_output=True, encoding="utf-8")
+            self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual((state / "import-count.txt").read_text(encoding="utf-8").strip(), "1")
+            self.assertEqual((app / "apex-team-export.json").read_bytes(), original)
+            retained = list((root / "scratch").glob("apex-publish*"))
+            self.assertEqual(len(retained), 1, result.stdout + result.stderr)
+            self.assertIn("target import verified", result.stderr)
+            self.assertIn("local baseline was NOT recorded", result.stderr)
+            # A verified import must not be reported as unverified.
+            self.assertNotIn("not verified", result.stderr)
+            self.assertNotIn("unverified import", result.stderr)
+            # Git Bash on Windows prints /tmp/... for the same folder, so match its unique name.
+            self.assertIn("diagnostics retained at ", result.stderr)
+            self.assertIn(retained[0].name, result.stderr)
+            self.assertTrue(json.loads((retained[0] / "publish-verification.json").read_text(encoding="utf-8"))["sourceVerified"])
+
+    def test_bash_baseline_failure_retains_verified_import(self):
+        self.assert_baseline_failure_retains_verified_import([BASH], ".sh")
+
+    def test_powershell_baseline_failure_retains_verified_import(self):
+        pwsh = _test_subprocess_safety.working_pwsh()
+        if not pwsh:
+            self.skipTest("PowerShell unavailable")
+        self.assert_baseline_failure_retains_verified_import([pwsh, "-NoProfile", "-File"], ".ps1")
 
     def test_lifecycle_refusal_keeps_the_diagnostics_its_message_names_in_both_shells(self):
         launchers = [('bash', [BASH])]
@@ -130,7 +169,7 @@ class PublishLifecycleGateTests(unittest.TestCase):
                 fixture = test_publish_cli.PublishAppCliTests()
                 runner, _, _, environment, app, state = fixture.make_stateful_dev_fixture(root)
                 environment['PROJECT_ENV_FILE'] = str(root / '.env')
-                (root / 'scripts/application_lifecycle.sql').write_text('-- fixture\n')
+                (root / 'scripts/application_lifecycle.sql').write_text('-- fixture\n', encoding="utf-8")
                 # The capture refuses the way the 26.1 adapter does on an unsupported release: it names its
                 # SQLcl diagnostics file on stderr and exits 2, as application_lifecycle.py does.
                 (root / 'scripts/application_lifecycle.py').write_text(
@@ -141,16 +180,16 @@ class PublishLifecycleGateTests(unittest.TestCase):
                     ' log.write_text("ORA-20018: Lifecycle adapter requires APEX 26.1 or 26.2; found 26.3.0\\n")\n'
                     ' sys.stderr.write("lifecycle: SQLcl exited with status 2; diagnostics: "+str(log)+"\\n")\n'
                     ' raise SystemExit(2)\n'
-                )
-                imports_before = (state / 'import-count.txt').read_text() if (state / 'import-count.txt').exists() else ''
+                , encoding="utf-8")
+                imports_before = (state / 'import-count.txt').read_text(encoding="utf-8") if (state / 'import-count.txt').exists() else ''
                 original = (app / 'apex-team-export.json').read_bytes()
                 script = runner if engine == 'bash' else runner.with_suffix('.ps1')
                 result = subprocess.run([*launcher, str(script), '100'], cwd=root, env=environment,
-                                        text=True, capture_output=True)
+                                        text=True, capture_output=True, encoding="utf-8")
                 output = result.stdout + result.stderr
                 self.assertNotEqual(result.returncode, 0, output)
                 self.assertIn('nothing imported', output)
-                imports_after = (state / 'import-count.txt').read_text() if (state / 'import-count.txt').exists() else ''
+                imports_after = (state / 'import-count.txt').read_text(encoding="utf-8") if (state / 'import-count.txt').exists() else ''
                 self.assertEqual(imports_after, imports_before, 'a refused capture must not import')
                 self.assertEqual((app / 'apex-team-export.json').read_bytes(), original)
                 retained = list((root / 'scratch').glob('apex-publish*'))
@@ -176,7 +215,7 @@ class PublishLifecycleGateTests(unittest.TestCase):
                     original = (app / 'apex-team-export.json').read_bytes()
                     script = runner if engine == 'bash' else runner.with_suffix('.ps1')
                     result = subprocess.run([*launcher, str(script), '100'], cwd=root, env=environment,
-                                            text=True, capture_output=True)
+                                            text=True, capture_output=True, encoding="utf-8")
                     self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
                     self.assertIn('application lifecycle helpers are unavailable', result.stdout + result.stderr)
                     self.assertEqual((state / 'import-count.txt').read_text(encoding='utf-8').strip(), '0')
@@ -198,7 +237,7 @@ class PublishLifecycleGateTests(unittest.TestCase):
                         helper.unlink()
                 script = runner if engine == 'bash' else runner.with_suffix('.ps1')
                 result = subprocess.run([*launcher, str(script), '100', '--describe'], cwd=root, env=environment,
-                                        text=True, capture_output=True)
+                                        text=True, capture_output=True, encoding="utf-8")
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertIn('DEMO', result.stdout)
 
@@ -223,7 +262,7 @@ class PublishLifecycleGateTests(unittest.TestCase):
                         shutil.copy2(ROOT / 'scripts' / 'template_release.ps1', root / 'scripts' / 'template_release.ps1')
                 script = runner if engine == 'bash' else runner.with_suffix('.ps1')
                 result = subprocess.run([*launcher, str(script), '100', '--env', 'staging', '-y'], cwd=root, env=environment,
-                                        text=True, capture_output=True)
+                                        text=True, capture_output=True, encoding="utf-8")
                 self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertIn('application lifecycle helpers are unavailable', result.stdout + result.stderr)
                 self.assertFalse(sql_log.exists(), 'missing lifecycle helpers must prevent the import')
