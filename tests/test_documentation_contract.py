@@ -332,7 +332,7 @@ class AgentContractSizeTests(unittest.TestCase):
         for gate in (
             "explicit user authorization", "--confirm-target", "never guessing or copying",
             "exact name the developer typed", "never compare a whole schema", "--no-staging-proof",
-            "Use `--force` only when",
+            "Use `--force` only when", "ask where the work belongs",
         ):
             with self.subTest(gate=gate):
                 self.assertIn(gate, text)

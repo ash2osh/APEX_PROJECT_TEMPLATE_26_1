@@ -22,11 +22,14 @@
   for that database write. Coordinate with teammates before importing into a
   shared DEV app; Git branches do not protect shared database state.
 - Do not create a release bundle automatically when the developer has not clearly
-  specified one (for example, data edits or ad-hoc SQL/PL/SQL). Before creating
-  a bundle or script for unspecified work, ask where it belongs:
+  named one (for example, data edits or ad-hoc SQL/PL/SQL). Before writing a
+  bundle or script file for such work, ask where it belongs:
   `1- Bundle` (`releases/<slug>/`), `2- Today's folder as a script`
-  (`ai_generate/YYYY-MM-DD/`), or `3- The scratch folder as disposable`
-  (`scratch/`).
+  (`ai_generate/YYYY-MM-DD/`, linked from that day's `WALKTHROUGH.md`), or
+  `3- The scratch folder as disposable` (`scratch/adhoc/`, Git-ignored). A
+  read-only query run through `scripts/team.sh query` writes no file and needs no
+  answer; a bundle the developer already chose (for example from the session-start
+  picker) counts as named.
 - Store each schema, stored-code, ORDS, verification, and app release bundle
   under `releases/<slug>/` (`release.json`, `01-ddl/`, `02-code/`, `03-ords/`,
   `04-verify/`). Run read-only `scripts/team.sh release check <bundle> --env <env>`
