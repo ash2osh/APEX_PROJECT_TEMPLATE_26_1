@@ -13,6 +13,11 @@ keeps readable diffs and the day's evidence in one dated folder.
   `scratch/release-reports/` as links in the day's one `WALKTHROUGH.md`.
 - Other changes (APEX pages, scripts, documents) go into the same folder as `git diff`
   output.
+- An ad-hoc SQL or PL/SQL script (a data edit or one-off fix that is not in a release
+  bundle) may be kept here as a file when the developer chooses "Today's folder as a
+  script". Name it for what it does, record in the walkthrough where and when it ran and
+  its result, and keep it out of `releases/`. A script meant to be thrown away goes in
+  the Git-ignored `scratch/adhoc/` instead.
 - `WALKTHROUGH.md` tracks the day: what changed and why, the files and diffs, the
   commands run and their results, what was not verified, and what is open. Add to it as
   the day goes on. One walkthrough per day, never a second file.
