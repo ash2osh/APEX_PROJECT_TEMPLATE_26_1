@@ -96,15 +96,16 @@ owner-only commands retain their owner-login checks. See
   matches byte for byte. Use `--force` only when the user explicitly directs an
   override after review. When publish refuses, follow
   [docs/publish-rules.md](docs/publish-rules.md).
-- **Release bundles (`releases/<slug>/`):** One folder per release with
-  `release.json`, `01-ddl/`, `02-code/`, `03-ords/` and `04-verify/`.
-  `scripts/team.sh release new|collect|check|run|status|adopt|order` creates, fills,
-  previews, applies and orders them; the read-only `check` comes before any apply.
-  `release` commands have **zero interactive `[y/N]` prompts**. `run` backs up,
-  applies in phase order, verifies and records `state/<env>.json` (commit it); production needs a matching staging record
-  (`--no-staging-proof` only on the developer's word). Two bundles installing one
-  object are refused until linked with `supersedes`/`supersededBy`. Read
-  [docs/release-workflow.md](docs/release-workflow.md) before running one.
+- **Release bundles (`releases/<slug>/`):** Layout: `release.json`, `01-ddl/`,
+  `02-code/`, `03-ords/`, `04-verify/`. If no bundle is clearly specified (e.g.,
+  data edits or ad-hoc SQL), ask where the work belongs before creating a bundle
+  or script: `1- Bundle`, `2- Today's folder as a script`
+  (`ai_generate/YYYY-MM-DD/`), or `3- The scratch folder as disposable`
+  (`scratch/`). `scripts/team.sh release new|collect|check|run|status|adopt|order`
+  manages them (`check` before apply; **zero interactive `[y/N]` prompts**). `run`
+  backs up, applies, verifies, and writes `state/<env>.json` (commit it); prod
+  needs staging proof (`--no-staging-proof` only on the developer's word).
+  Overlapping bundles need `supersedes`/`supersededBy`. See [docs/release-workflow.md](docs/release-workflow.md).
 - **Release target confirmation:** `release run <bundle> --env <dev|staging|prod>
   --confirm-target <db_unique_name>` requires explicit user authorization for that
   write and fails closed if live `DB_UNIQUE_NAME` does not match. For DEV, staging or
@@ -168,14 +169,12 @@ Never run the upgrade or commit on your own initiative; the developer decides.
 
 ## Project instructions
 
-- After cloning into a new downstream project, follow the
-  [post-clone cleanup](docs/GETTING_STARTED.md#post-clone-cleanup) instructions:
-  establish `.template-lock.json`, then remove inherited template-maintenance
-  tests, GitHub workflows/Dependabot and historical planning documents. This
-  cleanup applies to downstream projects, not the original template repository,
-  which retains its tests and CI. Preserve project-specific regression tests
-  when cleaning an existing project. Keep `.env`, operational scripts, agent
-  guidance, the manifest and upgrade lock.
+- After cloning, follow
+  [post-clone cleanup](docs/GETTING_STARTED.md#post-clone-cleanup): create
+  `.template-lock.json`, then remove template-maintenance tests, GitHub
+  workflows/Dependabot, and planning docs (downstream only; the template repo
+  keeps its tests/CI). Keep project tests, `.env`, scripts, guidance, manifest,
+  and lock.
 - `AGENTS.md`, `CLAUDE.md`, `README.md`, and `.agents/rules/agent-safety.md`
   belong to the template; `scripts/team.sh upgrade-template` replaces them.
   Put project-specific agent instructions in `AGENTS.project.md`, project
