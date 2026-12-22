@@ -89,7 +89,7 @@ These lines come from `scripts/team.sh verify-local` (step 8 of the getting star
 | `patch baseSha256 mismatch` | The live target object's source differs from the `baseSha256` recorded when the bundle was collected. | Inspect the unified diff written under `scratch/release-diffs/` and merge or re-collect before running. |
 | `--confirm-target '<x>' does not match live DB_UNIQUE_NAME '<y>'` | The target database's observed `DB_UNIQUE_NAME` does not match `--confirm-target`. Nothing was modified. | Verify `.env` and pass the exact live `DB_UNIQUE_NAME`. |
 | `SQL contains forbidden PLSQL_CODE_TYPE = INTERPRETED` | A bundle SQL file alters `PLSQL_CODE_TYPE`, which fails on ADB non-ADMIN logins (`ORA-01031`). | Remove the `ALTER SESSION` line (`release collect` strips it automatically). |
-| `new invalid objects introduced` | Applying the bundle created or invalidated objects that were valid before Step 4. | Inspect the reported `ALL_ERRORS` / invalid-object delta and restore from `scratch/backups/` if needed. |
+| `New invalid objects appeared in <schema>: ... (still invalid after a recompile)` | Applying the bundle created or invalidated objects that were valid before Step 4, and recompiling them did not help: they do not compile against the new code. | Fix those objects or the change they depend on (their errors are in `ALL_ERRORS`), then run again; restore from `scratch/backups/` if needed. |
 
 ## Several schemas
 
