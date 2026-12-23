@@ -560,7 +560,8 @@ Database and stored-code changes live in focused release bundles under
 `releases/<slug>/`:
 
 ```bash
-scripts/team.sh release new 2026-11-24-add-notes
+scripts/team.sh release new 2026-11-24-add-notes \
+  --feature "Order notes" --environments dev,staging,prod --developer-chose-new
 ```
 
 This creates:
@@ -619,7 +620,7 @@ markdown summary to `scratch/release-reports/`. See
 | refresh the read-only database copy | `scripts/team.sh backup-db` |
 | export a schema's ORDS (REST) definition (optional, see [ords-export.md](ords-export.md)) | `scripts/team.sh backup-ords` |
 | list open draft and deployed release bundles | `scripts/team.sh release list` (offline) |
-| create a new release bundle | `scripts/team.sh release new <slug>` (offline) |
+| create a new release bundle | `scripts/team.sh release new <slug> --feature "<text>" --environments <list> --developer-chose-new` (offline) |
 | collect a live package/view/trigger into a bundle | `scripts/team.sh release collect <bundle> --from dev --schema <OWNER> --object <TYPE:NAME> --mode <new\|replace\|patch>` |
 | plan or run the DEV fixture suite | `scripts/team.sh dev-test --env dev --schema <OWNER> --plan` or `--run`; see [dev-test.md](dev-test.md) for retained-fixture and project-suite rules |
 | preflight a release bundle | `scripts/team.sh release check <bundle> --env dev` |

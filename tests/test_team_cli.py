@@ -211,7 +211,8 @@ class TeamCliTests(unittest.TestCase):
                 slug = f"bundle-{name.split('.', 1)[1]}"
                 with self.subTest(entry=name, action="new"):
                     created = subprocess.run(
-                        [*launcher, str(script), "release", "new", slug],
+                        [*launcher, str(script), "release", "new", slug, "--feature", "Order notes",
+                         "--environments", "dev,staging,prod", "--developer-chose-new"],
                         cwd=root, env=environment, capture_output=True, text=True, check=False,
                     )
                     self.assertEqual(0, created.returncode, created.stdout + created.stderr)

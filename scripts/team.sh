@@ -23,6 +23,8 @@ Commands:
   publish <app_id> [--env dev] [--force]      Drift-check and import to DEV
   release list [--format text|json]           List open draft and deployed release bundles offline
   release new <slug>                          Create a new draft release bundle under releases/<slug>/
+    --feature "<text>" --environments <list>  What it holds (repeatable); dev,staging,prod or fewer
+    --developer-chose-new                     Required: the developer chose a new folder
   release collect <bundle> --from <env> --schema <SCHEMA> --object <TYPE:NAME> --mode <new|replace|patch> [--target-env <env>] [--file <relpath>]
                                               Export live source into 02-code/ and update release.json
   release check <bundle> --env <dev|staging|prod> [--format text|json] [--allow-existing] [--full] [--resume]

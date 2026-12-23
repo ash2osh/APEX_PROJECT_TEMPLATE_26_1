@@ -31,6 +31,10 @@ releases/<slug>/
   - `ords`: optional ordered list of `{ "schema", "file", "objects"?: [...] }` entries under `03-ords/`.
   - `verify`: optional ordered list of `{ "schema", "file" }` entries under `04-verify/` (read-only smoke SQL).
   - `apps`: optional list of numeric APEX app IDs deployed in Step 5 via `scripts/deploy.sh` (`--env staging` and `--env prod`; a `--env dev` run applies the SQL and skips the apps, which reach DEV through `scripts/team.sh publish <app_id> --env dev`).
+  - `needs`: optional list of what must already exist on the target (see [What must already exist](#what-must-already-exist-needs)).
+  - `environments`: optional list from `"dev"`, `"staging"` and `"prod"`: where the bundle may run. Missing means all three. See [Where a bundle may run](#where-a-bundle-may-run-environments).
+  - `features`: optional list of short texts naming what the folder holds. `release list` prints them; a folder without them gets a warning, never a refusal.
+  - `acceptsChanges`: optional `true` / `false` (default `true`). With `false`, `release list` shows the folder under "Closed, do not add code" and `release collect` refuses to add to it. It can still be checked and run.
   - `forbiddenPatterns`: optional list of uppercase glob/prefix patterns (such as `"HR_WF_*"`) refused in bundle filenames or SQL.
 - Duplicate `file` references across `ddl`, `code`, `ords`, and `verify` are refused.
 
@@ -40,16 +44,54 @@ SQL and PL/SQL, plus these SQLcl commands: `PROMPT`, `REM`, `SHOW ERRORS`, `WHEN
 
 `04-verify` is read-only: `SELECT`, `WITH` and PL/SQL blocks without `COMMIT` or `ROLLBACK`. Dynamic SQL there must be a query written as a literal that starts with `SELECT` or `WITH`; `DBMS_SQL.EXECUTE`, `EXEC_DDL_STATEMENT` and `DBMS_TRANSACTION.COMMIT`/`ROLLBACK` are refused, also written with quoted names. This guards against mistakes and is not a sandbox: a procedure the script calls, or text passed to `DBMS_SQL.PARSE`, can still change data or objects.
 
+### What must already exist (`needs`)
+
+List what the bundle depends on but does not install. `release check` and `release run` test every entry on the target in a read-only session, after the identity check and before the backup and any DDL. All missing items are reported together and the run is refused, so nothing is dropped first. `--resume` tests them again.
+
+```json
+"needs": [
+  {"type": "object", "schema": "APP", "objectType": "TABLE", "name": "ORDERS"},
+  {"type": "column", "schema": "APP", "table": "ORDERS", "column": "PAYMENT_METHOD"},
+  {"type": "routine", "schema": "APP", "package": "ORDER_PKG", "name": "CAPTURE"},
+  {"type": "query", "schema": "APP", "sql": "SELECT 1 FROM order_types t WHERE t.code = 'WEB'", "message": "order type WEB is missing"}
+]
+```
+
+- `object`, `column` and `routine` names are uppercase. A `routine` must be public in the package specification.
+- A `query` is one read-only `SELECT` or `WITH` that must return at least one row; `message` is what the refusal says. It follows the rules of `scripts/team.sh query` and may not name a database function. `SELECT COUNT(*)` always returns a row, so put the condition in `WHERE`. `schema` may be left out when the bundle has exactly one schema.
+- Each entry is tested with the login configured for its schema. When `.env` has none, the bundle's own login tests it, so an object that login cannot see counts as missing.
+- An object or column that the bundle installs itself is refused: `needs` is only for what must exist before the run. Do not list an object the bundle drops either, because a rerun or `--resume` after the drop would refuse.
+- A bundle with `DROP TABLE` or `DROP PACKAGE` and no `needs` gets a warning. Any release that drops an object must have `needs`.
+
+### Where a bundle may run (`environments`)
+
+`"environments": ["dev"]` makes a DEV-only bundle. `check` and `run` refuse a bundle on an environment that is not listed, and `release order --env <env>` leaves it out. A bundle that lists `prod` must list `staging` too, because production needs the staging record; `--no-staging-proof` does not change this rule.
+
 ## The 6 steps
 
 ### Step 1 — Create or select a release folder
 
-List open `draft` and locked `deployed` bundles offline (no `.env` or SQLcl needed):
+List the folders offline (no `.env` or SQLcl needed). Open folders, closed folders ("Closed, do not add code") and deployed ones are separate groups, each folder with its features and environments:
 
 ```bash
 scripts/team.sh release list
-scripts/team.sh release new 2026-11-24-order-fixes
 ```
+
+**The developer chooses the folder.** Before any change under `releases/` or to any release code, an agent must show the numbered list with the features and wait for the developer's number. This applies during the whole session, not only at its start.
+
+- The best match comes first, marked "(recommended)". An existing folder is the default; `N- Create a new release folder` comes last.
+- A clear task or an approved plan is not an answer.
+- Ask again only when the work moves to a feature the folder does not list.
+- Update `features` in the same commit when something new is added.
+
+Create a folder only when the developer chose a new one:
+
+```bash
+scripts/team.sh release new 2026-11-24-order-fixes \
+  --feature "Order notes" --environments dev,staging,prod --developer-chose-new
+```
+
+`--feature` can be repeated. Without `--developer-chose-new` the command creates nothing, prints the open folders with their features and exits with status 1.
 
 ### Step 2 — Collect code and author guarded DDL
 
@@ -105,6 +147,7 @@ scripts/team.sh release check 2026-11-24-order-fixes --env prod --format json
 - Fetches live `ALL_SOURCE` normalized SHA-256 for `mode: "patch"` entries and refuses on mismatch, saving a unified diff under `scratch/release-diffs/`.
 - When `apps` is non-empty, a `--env dev` run skips them (printed and listed in the report as `Apps skipped on DEV`; use `scripts/team.sh publish <app_id> --env dev` for DEV); for `staging` / `prod` it verifies `scripts/deploy.sh`, `scripts/publish_app.sh`, and `apps/*/<app_id>/deployments/<env>.json` exist for `staging` / `prod`, and runs `scripts/publish_app.sh <app_id> --env <env> --describe` offline to validate the strict deployment descriptor and `--for-import` source rules before any SQL runs.
 - Reports `ordsBackingObjects` (whether declared PL/SQL/table `objects` exist for backup) separately from `ordsMetadataCoverage` (`"unbacked"` whenever `03-ords/` steps exist, because Step 3 does not export ORDS module/handler metadata), and keeps `ordsBackupCoverage` in sync (`"unbacked"` when `03-ords/` steps exist).
+- Refuses an environment missing from `environments`, and tests every `needs` entry read-only, reporting all missing items together.
 - Prints the ordered execution plan.
 
 ### Steps 3–6 — Execute (`release run`)
@@ -178,9 +221,10 @@ A `02-code` file replaces the whole object, so two bundles that install the same
   ```
 
   A superseded step is never applied from its bundle on any environment, is not drift-checked, does not count against the staging proof, and keeps its earlier state record. The bundle's other steps compile against whatever version is live.
+- **A superseding bundle that may not run on the target:** refused, naming both files. `check` and `run` follow the whole chain of `supersededBy` links; when any bundle in it does not list the target in `environments`, or the chain is broken or circular, skipping the step would leave the environment without the object. The older copy is not applied silently either. Add the environment to the newer bundle, or remove the links so this bundle installs its own copy.
 - **A copy that differs from the latest deployed copy** (by `deployedAt`) is refused unless its code entry names that copy in `supersedes`. A deployed bundle needs no `supersededBy`. This stops an older draft snapshot from overwriting what production received. `collect` prints the exact line when the object was deployed before.
 - **Order:** `"after": ["<slug>", ...]` in `release.json` makes `run` refuse until each named bundle has `state/<env>.json` on that environment (or is deployed). `supersedes` does not gate a run: a superseded step never applies, so the order cannot overwrite the newer copy, and an abandoned draft never has to run.
-- **`release order [--env <env>] [--write]`** lists the bundles in dependency order (`after` and `supersedes`, then `releases/ORDER.txt` position, then slug). A bundle whose every step is superseded shows as `closed`. `--write` rewrites `releases/ORDER.txt`; once that file exists, `check` refuses a bundle missing from it or listed before a dependency.
+- **`release order [--env <env>] [--write]`** lists the bundles in dependency order (`after` and `supersedes`, then `releases/ORDER.txt` position, then slug). A bundle whose every step is superseded shows as `closed`. With `--env`, a bundle that may not run there is left out and named below the list. `--write` rewrites `releases/ORDER.txt`; once that file exists, `check` refuses a bundle missing from it or listed before a dependency.
 - **A `release.json` that cannot be parsed** is refused, and one that fails validation is refused when it lists one of the checked bundle's objects; fix it so the comparison can run.
 
 ## Failed runs and `--resume`
@@ -189,7 +233,7 @@ A run can fail halfway: `01-ddl/001-create.sql` creates a table, `01-ddl/002-add
 
 - **What a failed DEV or staging run records.** The runner prints `RELEASE_STEP_END:<file>` after each file and commits after each `01-ddl` file, so it knows which `01-ddl` files finished and are saved. It writes them to `releases/<slug>/state/<env>.partial.json`: each file's fingerprint, the time, the commit, the Oracle error lines (no local paths), the target `DB_UNIQUE_NAME` and `CON_NAME`, and the invalid-object baseline read before the first write (`beforeInvalids`). `state/<env>.json` is not touched, so it still describes successful runs only.
 - **Resume restarts the failed file.** The file the run stopped in runs again from its first statement, so a statement that already ran in it runs again (a `CREATE` before the failing `ALTER` hits `ORA-00955`). Keep one change per `01-ddl` file, or make that file rerunnable. `check` and `run` name the first unfinished `01-ddl` file in the plan, with a note that it runs again in full.
-- **Resume.** Fix the failing file, then `release run <slug> --env <env> --confirm-target <db_unique_name> --resume`. It skips the `01-ddl` files that finished, as long as their text is unchanged; an edited file runs again. `02-code` and `03-ords` files always run again (they replace objects, and a finished code file may still be invalid). The new-invalid-object check compares against the partial record's `beforeInvalids`, not a fresh read, and runs for every schema the bundle touches even when no SQL is left to apply, so an object the failed run left invalid still fails the resumed run. Names are compared exactly; a record without `beforeInvalidsNames` (written by an older version, which stored them in upper case) is compared without letter case. `release check --resume` shows the same plan first.
+- **Resume.** Fix the failing file, then `release run <slug> --env <env> --confirm-target <db_unique_name> --resume`. It skips the `01-ddl` files that finished, as long as their text is unchanged; an edited file runs again. `02-code` and `03-ords` files always run again (they replace objects, and a finished code file may still be invalid). The new-invalid-object check compares against the partial record's `beforeInvalids`, not a fresh read, and runs for every schema the bundle touches even when no SQL is left to apply, so an object the failed run left invalid still fails the resumed run. Names are compared exactly; a record without `beforeInvalidsNames` (written by an older version, which stored them in upper case) is compared without letter case. `release check --resume` shows the same plan first. `needs` are tested again on every resume.
 - **Without `--resume`** every step runs again, as before; `check` and `run` print a `NOTE` naming the partial record.
 - **After a successful run** the partial record is removed and its steps are written to `state/<env>.json`. Commit the removal if the partial record was committed (commit it when a teammate may finish the run).
 - **Old records.** The plan shows the age of the partial record. A record older than 7 days gets a `WARNING`: confirm the target still holds the finished files before using `--resume`.

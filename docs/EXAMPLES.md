@@ -82,7 +82,8 @@ teammates tell whose import is live) before you next export this app.
 checked, backed up, applied, and verified.
 
 ```bash
-scripts/team.sh release new 2026-11-24-add-notes
+scripts/team.sh release new 2026-11-24-add-notes \
+  --feature "Order notes" --environments dev,staging,prod --developer-chose-new
 scripts/team.sh release collect 2026-11-24-add-notes \
   --from dev --target-env prod --schema DEMO \
   --object "PACKAGE BODY:HR_PKG" --mode patch

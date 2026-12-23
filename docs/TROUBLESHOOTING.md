@@ -85,7 +85,7 @@ These lines come from `scripts/team.sh verify-local` (step 8 of the getting star
 
 | You see | What it means | What to do |
 | --- | --- | --- |
-| `release '<slug>' is already deployed` | `release.json` has `"status": "deployed"` after a successful production run. Deployed bundles are locked. | Create a new bundle with `scripts/team.sh release new <slug>`. |
+| `release '<slug>' is already deployed` | `release.json` has `"status": "deployed"` after a successful production run. Deployed bundles are locked. | Ask the developer which folder to use; for a new one, `scripts/team.sh release new <slug> --feature "<text>" --environments <list> --developer-chose-new`. |
 | `patch baseSha256 mismatch` | The live target object's source differs from the `baseSha256` recorded when the bundle was collected. | Inspect the unified diff written under `scratch/release-diffs/` and merge or re-collect before running. |
 | `--confirm-target '<x>' does not match live DB_UNIQUE_NAME '<y>'` | The target database's observed `DB_UNIQUE_NAME` does not match `--confirm-target`. Nothing was modified. | Verify `.env` and pass the exact live `DB_UNIQUE_NAME`. |
 | `SQL contains forbidden PLSQL_CODE_TYPE = INTERPRETED` | A bundle SQL file alters `PLSQL_CODE_TYPE`, which fails on ADB non-ADMIN logins (`ORA-01031`). | Remove the `ALTER SESSION` line (`release collect` strips it automatically). |
