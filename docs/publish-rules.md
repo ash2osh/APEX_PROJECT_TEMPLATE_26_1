@@ -236,6 +236,7 @@ commit. Publish prints these steps when it stops here.
 
 | Message | Meaning |
 | --- | --- |
+| `SQLcl reported a client or database error, but the application import completed` | SQLcl printed an error and also both lines that prove the import. Publish did not restore the automations; check them in Builder, then follow the steps above. |
 | `post-import APEX export failed` | The verification export failed. |
 | `APEXlang source file set does not match the post-import re-export` | APEX wrote a different set of files than you committed. The one exception is an empty `supporting-objects/deinstall-script.sql`, which SQLcl's starter application (`apex generate`) ships and APEX leaves out of an export: it is accepted as missing, and any content in it is not. |
 | `APEXlang source bytes do not match the post-import re-export` | APEX normalized something you wrote by hand, or (when the message goes on to name another live publish tag) a teammate's import replaced yours. After exporting, commit APEX's form, or merge their change. |

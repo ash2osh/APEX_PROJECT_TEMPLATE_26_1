@@ -502,6 +502,13 @@ fi
 import_running=false
 cat "$sqlcl_output"
 if grep -Eiq '(^|[^[:alnum:]_])((SP2|TNS|ORA|PLS|SQL)-[0-9]{4,5}|SQLcl Error):' "$sqlcl_output"; then
+  # ASHARIF 2026-12-23: with both success lines the import is committed, so the stamp stays and cleanup says it is live.
+  if grep -Eq "^[[:space:]]*APEX_IMPORT_VERIFIED:${app_id}[[:space:]]*$" "$sqlcl_output" &&
+    grep -Eq '^[[:space:]]*Import successful\.[[:space:]]*$' "$sqlcl_output"; then
+    restore_unstamped=false
+    import_unverified=true
+    fail "SQLcl reported a client or database error, but the application import completed; automations were not restored, so check them"
+  fi
   fail "SQLcl reported a client or database error during the application import"
 fi
 if ! grep -Eq "^[[:space:]]*APEX_IMPORT_VERIFIED:${app_id}[[:space:]]*$" "$sqlcl_output"; then

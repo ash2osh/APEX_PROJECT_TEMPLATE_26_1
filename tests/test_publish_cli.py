@@ -402,6 +402,16 @@ class PublishAppCliTests(unittest.TestCase):
 
                 self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertNotIn("Published APEX App", result.stdout + result.stderr)
+                output = result.stdout + result.stderr
+                application = root / "apps" / "DEMO" / "100" / "application.apx"
+                stamped = "[" in application.read_text(encoding="utf-8")
+                if mode == "sqlcl-error":
+                    self.assertTrue(stamped, "the import completed, so the file keeps the live version's tag")
+                    self.assertIn("the application import completed", output)
+                    self.assertIn("DEV now runs the imported source, but it was not verified", output)
+                else:
+                    self.assertFalse(stamped, "an unproven import must not leave the publish tag")
+                    self.assertNotIn("DEV now runs the imported source", output)
         with self.subTest(mode="export-sqlcl-error"), tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             runner, _, _, environment = self.make_publish_fixture(root)
@@ -1321,6 +1331,15 @@ class PublishAppCliTests(unittest.TestCase):
                 else:
                     self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
                     self.assertNotIn("Published APEX App 100", result.stdout + result.stderr)
+                    output = " ".join((result.stdout + result.stderr).split())
+                    application = root / "apps" / "DEMO" / "100" / "application.apx"
+                    stamped = "[" in application.read_text(encoding="utf-8")
+                    if mode == "sqlcl-error":
+                        self.assertTrue(stamped, "the import completed, so the file keeps the live version's tag")
+                        self.assertIn("DEV now runs the imported source, but it was not verified", output)
+                    else:
+                        self.assertFalse(stamped, "an unproven import must not leave the publish tag")
+                        self.assertNotIn("DEV now runs the imported source", output)
 
     FAKE_LIFECYCLE = (
         "#!/usr/bin/env python3\n"
