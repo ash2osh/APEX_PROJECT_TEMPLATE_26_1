@@ -185,6 +185,21 @@ class DocumentationContractTests(unittest.TestCase):
                 for command in commands:
                     self.assertIn("https://github.com/ash2osh/APEX_PROJECT_TEMPLATE_26_1.git", command)
 
+    def test_release_folder_choice_applies_during_the_whole_session(self) -> None:
+        for relative in ("AGENTS.md", "CLAUDE.md", "docs/release-workflow.md"):
+            text = " ".join((ROOT / relative).read_text(encoding="utf-8").split())
+            for phrase in (
+                "Before any change under `releases/`", "wait for the developer's number", 'marked "(recommended)"',
+                "A clear task or an approved plan is not an answer", "a feature the folder does not list",
+                "same commit", "drops an object must have `needs`", "--developer-chose-new",
+            ):
+                with self.subTest(path=relative, phrase=phrase):
+                    self.assertIn(phrase.lower(), text.lower())
+        guide = (ROOT / "docs" / "release-workflow.md").read_text(encoding="utf-8")
+        for name in ("needs", "environments", "features", "acceptsChanges"):
+            with self.subTest(field=name):
+                self.assertIn(f"  - `{name}`:", guide)
+
     def test_release_startup_picker_and_zero_prompt_rules_are_documented(self) -> None:
         agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
         claude = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")

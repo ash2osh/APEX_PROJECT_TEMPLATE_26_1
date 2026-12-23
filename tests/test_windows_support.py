@@ -105,7 +105,7 @@ class TeamPowerShellReleaseCommandTests(unittest.TestCase):
         )
         self.assertEqual(bash_result.returncode, 0, bash_result.stdout + bash_result.stderr)
         for option in (
-            "release list", "release new <slug>", "release collect <bundle>",
+            "release list", "release new <slug>", "--developer-chose-new", "release collect <bundle>",
             "release check <bundle>", "release run <bundle>", "--confirm-target <db_unique_name>",
             "--allow-unbacked-ords", "--report <path>",
         ):
@@ -126,7 +126,7 @@ class TeamPowerShellReleaseCommandTests(unittest.TestCase):
                 )
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 for option in (
-                    "release list", "release new <slug>", "release collect <bundle>",
+                    "release list", "release new <slug>", "--developer-chose-new", "release collect <bundle>",
                     "release check <bundle>", "release run <bundle>", "--confirm-target <db_unique_name>",
                     "--allow-unbacked-ords", "--report <path>",
                 ):

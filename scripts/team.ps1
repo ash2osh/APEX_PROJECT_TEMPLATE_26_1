@@ -4,7 +4,8 @@
 # keeps option-like tokens (--schema=X, -x) that the parameter binder would take
 # for parameters, so the first token is always the command, as in team.sh.
 $Command = if ($args.Count -gt 0) { [string] $args[0] } else { "" }
-$Arguments = @($args | Select-Object -Skip 1 | ForEach-Object { [string] $_ })
+# An unquoted comma list (dev,staging) arrives as one array; it goes on as the text that was typed.
+$Arguments = @($args | Select-Object -Skip 1 | ForEach-Object { if ($_ -is [array]) { $_ -join "," } else { [string] $_ } })
 
 $ErrorActionPreference = "Stop"
 # Start from a known status: the finally block at the bottom reads it, and the
@@ -74,6 +75,8 @@ Commands:
   publish <app_id> [--env dev] [--force]      Drift-check and import to DEV
   release list [--format text|json]           List open draft and deployed release bundles offline
   release new <slug>                          Create a new draft release bundle under releases/<slug>/
+    --feature "<text>" --environments <list>  What it holds (repeatable); dev,staging,prod or fewer
+    --developer-chose-new                     Required: the developer chose a new folder
   release collect <bundle> --from <env> --schema <SCHEMA> --object <TYPE:NAME> --mode <new|replace|patch> [--target-env <env>] [--file <relpath>]
                                               Export live source into 02-code/ and update release.json
   release check <bundle> --env <dev|staging|prod> [--format text|json] [--allow-existing] [--full] [--resume]

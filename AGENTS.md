@@ -24,10 +24,9 @@ At the start of every conversation, before your first reply:
 4. Open your first reply with one line: `Style: <name>`, plus ` + personal layer (N entries)`
    when `personal.md` has entries. If the value is invalid or a file is missing,
    fall back to `standard` and say so in that line.
-5. **Session-start release picker:** When the user starts a session without naming a
-   release folder, run `scripts/team.sh release list` (offline). If open `draft` release
-   folders exist under `releases/`, ask which folder to work on as a numbered list:
-   `1- <folder a>`, `2- <folder b>`, ..., `N- Create a new release folder`.
+5. **Session-start release picker:** When the user names no release folder and
+   `scripts/team.sh release list` (offline) shows open ones, ask with the numbered list
+   described under **Release folder choice** below.
 
 Precedence, highest first: this file, `.agents/rules/agent-safety.md` and the project rules; then
 `personal.md`; then the style. A style or a personal entry never relaxes a gate (commits and
@@ -107,6 +106,14 @@ commands keep their owner-login checks ([docs/login-acts-as-schema.md](docs/logi
   With no bundle named (data edits, ad-hoc SQL/PL/SQL), ask where the work belongs
   before writing a bundle or script: `1- Bundle`, `2- Today's folder as a script`
   (`ai_generate/<date>/`), `3- The scratch folder as disposable` (`scratch/adhoc/`).
+- **Release folder choice:** Before any change under `releases/` or to any release code,
+  at any point in the session, run `scripts/team.sh release list`, show the open folders
+  with their features as a numbered list and wait for the developer's number: best match
+  first, marked "(recommended)", last `N- Create a new release folder`. An existing folder
+  is the default. A clear task or an approved plan is not an answer. Ask again only when
+  the work moves to a feature the folder does not list. Add something new to `features` in
+  the same commit. Pass `--developer-chose-new` only when the developer chose a new
+  folder. A release that drops an object must have `needs`.
 - **Release target confirmation:** `release run <bundle> --env <dev|staging|prod>
   --confirm-target <db_unique_name>` requires explicit user authorization for that
   write and fails closed if live `DB_UNIQUE_NAME` does not match. For DEV, staging or
@@ -121,9 +128,8 @@ commands keep their owner-login checks ([docs/login-acts-as-schema.md](docs/logi
   same target-name rule.
 - **Schema comparison:** `scripts/team.sh compare-schema --env staging --object
   CUSTOMERS` (or `--from dev --to prod --pattern 'HR_*'`) reports live catalog drift.
-  Schemas are large; never compare a whole schema: name the
-  objects the change touches (`--object`, repeated) or use a narrow pattern. For a
-  readiness check, one read-only query over those objects (`all_objects`,
+  Schemas are large; never compare a whole schema: name the touched objects (`--object`, repeated) or use a
+  narrow pattern. For a readiness check, one read-only query over them (`all_objects`,
   `all_synonyms`, `dba_source`) is enough; check synonym and source before calling an
   object missing.
 - **Daily change record:** For each day with code work, keep `ai_generate/YYYY-MM-DD/`
@@ -143,7 +149,7 @@ commands keep their owner-login checks ([docs/login-acts-as-schema.md](docs/logi
 
 ## Optional Tooling
 
-Browser MCPs are optional and selected per checkout with `scripts/team.sh mcp setup`. The choice is Chrome, Firefox, both, or none; `scripts/team.sh mcp status` shows it. Setup writes ignored local client configuration and starts no browser or MCP process. Codex loads project settings only for trusted checkouts. When Chrome's direct MCP is selected, never start or call the Chrome daemon for the same session. Follow `docs/browser-mcp.md` and the selected browser skill.
+Browser MCPs are optional and selected per checkout with `scripts/team.sh mcp setup`. The choice is Chrome, Firefox, both, or none; `scripts/team.sh mcp status` shows it. Codex loads project settings only for trusted checkouts. When Chrome's direct MCP is selected, never start or call the Chrome daemon for the same session. Follow `docs/browser-mcp.md` and the selected browser skill.
 
 [Playwright acceptance testing](docs/playwright-testing.md) is optional for repeatable multi-user checks in DEV. Use the [Playwright skill](.agents/skills/playwright-browser-testing/SKILL.md) and follow project-owned browser rules.
 
@@ -165,14 +171,10 @@ Never run the upgrade or commit on your own initiative; the developer decides.
 
 ## Project instructions
 
-- After cloning into a new downstream project, follow the
-  [post-clone cleanup](docs/GETTING_STARTED.md#post-clone-cleanup) instructions:
-  establish `.template-lock.json`, then remove inherited template-maintenance
-  tests, GitHub workflows/Dependabot and historical planning documents. This
-  cleanup applies to downstream projects, not the original template repository,
-  which retains its tests and CI. Preserve project-specific regression tests
-  when cleaning an existing project. Keep `.env`, operational scripts, agent
-  guidance, the manifest and upgrade lock.
+- After cloning into a new downstream project (never in the template repository itself),
+  follow the [post-clone cleanup](docs/GETTING_STARTED.md#post-clone-cleanup). Keep
+  project-specific tests, `.env`, operational scripts, agent guidance, the manifest and
+  the upgrade lock.
 - `AGENTS.md`, `CLAUDE.md`, `README.md`, and `.agents/rules/agent-safety.md`
   belong to the template; `scripts/team.sh upgrade-template` replaces them.
   Put project-specific agent instructions in `AGENTS.project.md`, project
@@ -218,6 +220,3 @@ Never run the upgrade or commit on your own initiative; the developer decides.
   `db` skill for feature requirements. If a target is unavailable or unknown, say so
   and ask once for the compatibility level before choosing such features; never
   guess, keep a version setting in `.env`, or change database compatibility.
-
-See [README.md](README.md) for setup and command examples, and
-[docs/release-workflow.md](docs/release-workflow.md) for the Release Bundle contract.

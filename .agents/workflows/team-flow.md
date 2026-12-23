@@ -24,8 +24,9 @@ commits. Git branches do not isolate shared Builder or database state.
    import. Commit the stamped `application.apx` afterwards. When publish
    refuses, follow `docs/publish-rules.md`.
 3. **Database & release bundles:** Create or select a bundle under
-   `releases/<slug>/` with `scripts/team.sh release list` and
-   `scripts/team.sh release new <slug>`. Export DEV stored units via
+   `releases/<slug>/`: show `scripts/team.sh release list` as a numbered list with
+   features and wait for the developer's number. For a new folder run
+   `scripts/team.sh release new <slug> --feature "<text>" --environments <list> --developer-chose-new`. Export DEV stored units via
    `scripts/team.sh release collect <bundle> --from dev --schema <SCHEMA> --object <TYPE:NAME> --mode <new|replace|patch>`
    and add ordered DDL/ORDS/verify scripts under `01-ddl/`, `03-ords/`,
    `04-verify/`. Run `scripts/team.sh release check <bundle> --env dev` before

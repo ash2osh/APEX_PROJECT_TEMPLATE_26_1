@@ -361,7 +361,7 @@ releases/2026-11-24-order-fixes/
 ```
 
 1. **Create or select:** `scripts/team.sh release list` (offline) or
-   `scripts/team.sh release new 2026-11-24-order-fixes`.
+   `scripts/team.sh release new 2026-11-24-order-fixes --feature "Order notes" --environments dev,staging,prod --developer-chose-new`.
 2. **Collect stored code & author DDL:** `scripts/team.sh release collect <bundle> --from dev --schema APP_CODE --object "PACKAGE:ORDER_PKG" --mode patch --target-env prod`.
    `collect` exports live source in 1 SQLcl session, strips
    `ALTER SESSION SET PLSQL_CODE_TYPE = INTERPRETED;` (for ADB compatibility),
@@ -621,8 +621,8 @@ unknown. Version and compatibility do not prove feature privileges or availabili
 | `scripts/team.sh dev-test --cleanup <run-id>` | Explicitly clean supported recorded artifacts; project suites without a cleanup contract remain manual. |
 | `scripts/team.sh export <id>` | Export one numeric app from shared DEV Builder. |
 | `scripts/team.sh publish <id> --env dev` | Drift-check and import one app to DEV. |
-| `scripts/team.sh release list [--format text\|json]` | List open `draft` and locked `deployed` release bundles offline. |
-| `scripts/team.sh release new <slug>` | Create a new `draft` release bundle under `releases/<slug>/`. |
+| `scripts/team.sh release list [--format text\|json]` | List open, closed and locked `deployed` release bundles offline, with their features and environments. |
+| `scripts/team.sh release new <slug> --feature "<text>" --environments <list> --developer-chose-new` | Create a new `draft` release bundle under `releases/<slug>/`, only when the developer chose a new folder. |
 | `scripts/team.sh release collect <bundle> --from <env> --schema <SCHEMA> --object <TYPE:NAME> --mode <new\|replace\|patch> [--target-env <env>] [--file <relpath>]` | Export live stored code/view/trigger source into `02-code/`, strip `PLSQL_CODE_TYPE = INTERPRETED`, capture `baseSha256` on `patch`, and register in `release.json`. |
 | `scripts/team.sh release check <bundle> --env <dev\|staging\|prod> [--format text\|json] [--allow-existing]` | Read-only preflight: validates `release.json`, checks live target identity, verifies `new` non-existence and `patch` `baseSha256`, prints the execution plan. |
 | `scripts/team.sh release run <bundle> --env <dev\|staging\|prod> --confirm-target <db_unique_name> [--allow-existing] [--skip-backup] [--report <path>]` | Zero-prompt 6-step execution: backups (`scratch/backups/`), apply `01-ddl/` -> `02-code/` -> `03-ords/`, invalid-object delta check, `04-verify/`, optional APEX `apps` deploy, markdown report (`scratch/release-reports/`), and prod lock + tag. |
