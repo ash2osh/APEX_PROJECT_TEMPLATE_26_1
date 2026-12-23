@@ -400,17 +400,19 @@ try {
       throw "publish error: --confirm-target: the observed db_unique_name is unavailable; nothing imported"
     }
     $observedDbUniqueName = [string]$identityJson.identity.db_unique_name
-    if ($observedDbUniqueName -cne $confirmTarget) {
+    # ASHARIF 2026-12-23: compared as release run does: surrounding blanks and letter case do not matter
+    $confirmTrimmed = $confirmTarget.Trim()
+    if ($observedDbUniqueName -ine $confirmTrimmed) {
       throw "publish error: --confirm-target '$confirmTarget' does not match the observed db_unique_name '$observedDbUniqueName'; nothing imported"
     }
   }
   if ($appEnvironment -ne "dev" -and ($autoYes -or $confirmTargetGiven)) {
     if ($autoYes -and $confirmTargetGiven) {
-      Write-Output "Confirmed by --yes and --confirm-target $confirmTarget; the interactive prompt was skipped."
+      Write-Output "Confirmed by --yes and --confirm-target $confirmTrimmed; the interactive prompt was skipped."
     } elseif ($autoYes) {
       Write-Output "Confirmed by --yes; the interactive prompt was skipped."
     } else {
-      Write-Output "Confirmed by --confirm-target $confirmTarget; the interactive prompt was skipped."
+      Write-Output "Confirmed by --confirm-target $confirmTrimmed; the interactive prompt was skipped."
     }
   }
   # An import leaves no Builder timestamp, so a DEV publish stamps its own tag
@@ -463,7 +465,14 @@ try {
   $sqlclOutput = [System.IO.File]::ReadAllText($transcriptFile)
   if (-not [string]::IsNullOrEmpty($sqlclOutput)) { Write-Output $sqlclOutput }
   if ($sqlclExit -ne 0) { throw "SQLcl application import failed with exit code $sqlclExit" }
-  if ([regex]::IsMatch($sqlclOutput, '(?i)\b(?:SP2|TNS|ORA|PLS|SQL)-[0-9]{4,5}:')) {
+  if ([regex]::IsMatch($sqlclOutput, '(?i)\b(?:(?:SP2|TNS|ORA|PLS|SQL)-[0-9]{4,5}|SQLcl Error):')) {
+    # ASHARIF 2026-12-23: with both success lines the import is committed, so the stamp stays and the cleanup says it is live.
+    if ([regex]::IsMatch($sqlclOutput, "(?m)^\s*APEX_IMPORT_VERIFIED:$AppId\s*$") -and
+        [regex]::IsMatch($sqlclOutput, '(?m)^\s*Import successful\.\s*$')) {
+      $restoreUnstamped = $false
+      $importUnverified = $true
+      throw "SQLcl reported a client or database error, but the application import completed; automations were not restored, so check them"
+    }
     throw "SQLcl reported a client or database error during the application import"
   }
   if (-not [regex]::IsMatch($sqlclOutput, "(?m)^\s*APEX_IMPORT_VERIFIED:$AppId\s*$")) {
@@ -498,7 +507,7 @@ try {
   if ($verifyExit -ne 0) {
     throw "post-import APEX export failed with exit code $verifyExit; the imported source was not verified"
   }
-  if ([regex]::IsMatch($verifyOutput, '(?i)\b(?:SP2|TNS|ORA|PLS|SQL)-[0-9]{4,5}:')) {
+  if ([regex]::IsMatch($verifyOutput, '(?i)\b(?:(?:SP2|TNS|ORA|PLS|SQL)-[0-9]{4,5}|SQLcl Error):')) {
     throw "SQLcl reported an error while verifying the post-import APEX source"
   }
 
