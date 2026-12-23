@@ -409,17 +409,19 @@ if [ "$app_environment" != dev ] && [ "$confirm_target_given" = true ]; then
   # ASHARIF 2026-12-23: compared as release run does: surrounding blanks and letter case do not matter
   confirm_trimmed="${confirm_target#"${confirm_target%%[![:space:]]*}"}"
   confirm_trimmed="${confirm_trimmed%"${confirm_trimmed##*[![:space:]]}"}"
-  if [ "${observed_db_unique_name,,}" != "${confirm_trimmed,,}" ]; then
+  observed_lc="$(LC_ALL=C tr 'A-Z' 'a-z' <<< "$observed_db_unique_name")"
+  confirm_lc="$(LC_ALL=C tr 'A-Z' 'a-z' <<< "$confirm_trimmed")"
+  if [ "$observed_lc" != "$confirm_lc" ]; then
     fail "--confirm-target '$confirm_target' does not match the observed db_unique_name '$observed_db_unique_name'; nothing imported"
   fi
 fi
 if [ "$app_environment" != dev ] && { [ "$yes" = true ] || [ "$confirm_target_given" = true ]; }; then
   if [ "$yes" = true ] && [ "$confirm_target_given" = true ]; then
-    printf 'Confirmed by --yes and --confirm-target %s; the interactive prompt was skipped.\n' "$confirm_target"
+    printf 'Confirmed by --yes and --confirm-target %s; the interactive prompt was skipped.\n' "$confirm_trimmed"
   elif [ "$yes" = true ]; then
     printf 'Confirmed by --yes; the interactive prompt was skipped.\n'
   else
-    printf 'Confirmed by --confirm-target %s; the interactive prompt was skipped.\n' "$confirm_target"
+    printf 'Confirmed by --confirm-target %s; the interactive prompt was skipped.\n' "$confirm_trimmed"
   fi
 fi
 if [ "$app_environment" = dev ] && [ "$force" != true ]; then
@@ -499,7 +501,7 @@ if [ "$sqlcl_status" -ne 0 ]; then
 fi
 import_running=false
 cat "$sqlcl_output"
-if grep -Eq '(SP2|TNS|ORA|PLS|SQL)-[0-9]{4,5}:|SQLcl Error:' "$sqlcl_output"; then
+if grep -Eiq '(^|[^[:alnum:]_])((SP2|TNS|ORA|PLS|SQL)-[0-9]{4,5}|SQLcl Error):' "$sqlcl_output"; then
   fail "SQLcl reported a client or database error during the application import"
 fi
 if ! grep -Eq "^[[:space:]]*APEX_IMPORT_VERIFIED:${app_id}[[:space:]]*$" "$sqlcl_output"; then
@@ -542,7 +544,7 @@ if [ "$verify_status" -ne 0 ]; then
   fail "post-import APEX export failed; the imported source was not verified"
 fi
 cat "$verify_sqlcl_output"
-if grep -Eq '(SP2|TNS|ORA|PLS|SQL)-[0-9]{4,5}:|SQLcl Error:' "$verify_sqlcl_output"; then
+if grep -Eiq '(^|[^[:alnum:]_])((SP2|TNS|ORA|PLS|SQL)-[0-9]{4,5}|SQLcl Error):' "$verify_sqlcl_output"; then
   fail "SQLcl reported an error while verifying the post-import APEX source"
 fi
 

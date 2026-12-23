@@ -153,6 +153,7 @@ class PublishAppCliTests(unittest.TestCase):
             "    ;;\n"
             "  export)\n"
             "    if [[ -n \"${FAKE_EXPORT_STATUS:-}\" ]]; then exit \"$FAKE_EXPORT_STATUS\"; fi\n"
+            "    if [[ \"${FAKE_EXPORT_SQLCL_ERROR:-0}\" == 1 ]]; then printf '%s\\n' 'SQLcl Error: export stopped'; fi\n"
             "    exported=\"$PWD/apps/$export_schema/100\"\n"
             "    mkdir -p \"$exported/.apex\"\n"
             "    cp \"$FAKE_SOURCE_DIR/application.apx\" \"$exported/application.apx\"\n"
@@ -401,6 +402,24 @@ class PublishAppCliTests(unittest.TestCase):
 
                 self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertNotIn("Published APEX App", result.stdout + result.stderr)
+        with self.subTest(mode="export-sqlcl-error"), tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            runner, _, _, environment = self.make_publish_fixture(root)
+            environment["FAKE_EXPORT_SQLCL_ERROR"] = "1"
+            result = subprocess.run(
+                [BASH, str(runner), "100", "--force"],
+                cwd=root,
+                env=environment,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                capture_output=True,
+                check=False,
+            )
+
+            self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("SQLcl reported an error", result.stdout + result.stderr)
+            self.assertNotIn("Published APEX App", result.stdout + result.stderr)
 
     def test_verified_dev_publish_advances_baseline_and_second_publish_passes_drift_guard(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -1194,7 +1213,7 @@ class PublishAppCliTests(unittest.TestCase):
         if pwsh is None:
             self.skipTest("PowerShell Core is not installed")
 
-        for mode, expected_success in (("sp2", False), ("no-sentinel", False), ("success", True)):
+        for mode, expected_success in (("sp2", False), ("sqlcl-error", False), ("no-sentinel", False), ("success", True)):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 scripts = root / "scripts"
@@ -1265,6 +1284,7 @@ class PublishAppCliTests(unittest.TestCase):
                     "if [[ $mode == import ]]; then\n"
                     "  case \"$FAKE_SQL_MODE\" in\n"
                     "    sp2) printf '%s\\n' 'SP2-0640: Not connected' ;;\n"
+                    "    sqlcl-error) printf '%s\\n' 'SQLcl Error: import stopped' 'Import successful.' 'APEX_IMPORT_VERIFIED:100' ;;\n"
                     "    no-sentinel) printf '%s\\n' 'Import successful.' ;;\n"
                     "    skipped) printf '%s\\n' 'Workspace: NO_SUCH_WORKSPACE from deployment file: deployments/dev.json is invalid' 'APEX_IMPORT_VERIFIED:100' ;;\n"
                     "    *) printf '%s\\n' 'Import successful.' 'APEX_IMPORT_VERIFIED:100' ;;\n"
@@ -1397,15 +1417,41 @@ class PublishAppCliTests(unittest.TestCase):
             self.assertTrue(sql_log.exists())
 
     def test_confirm_target_ignores_letter_case_and_surrounding_blanks(self) -> None:
-        # ASHARIF 2026-12-23: the same rule as release run, which passes the name on as it was typed
-        for typed in ("proddb_unique", " PRODDB_UNIQUE "):
-            with self.subTest(typed=typed), tempfile.TemporaryDirectory() as temporary:
-                root = Path(temporary)
-                runner, sql_log, env = self.make_promotion_fixture(root, "prod")
-                result = self.run_promotion(runner, env, root, "--env", "prod", "-y", "--confirm-target", typed)
+        # ASHARIF 2026-12-23: the same rule as release run; confirmation echoes the trimmed name
+        pwsh = _test_subprocess_safety.working_pwsh()
+        shells = [("bash", None)] + ([("pwsh", pwsh)] if pwsh else [])
+        for shell, pwsh_path in shells:
+            for typed in ("proddb_unique", " PRODDB_UNIQUE "):
+                with self.subTest(shell=shell, typed=typed), tempfile.TemporaryDirectory() as temporary:
+                    root = Path(temporary)
+                    runner, sql_log, env = self.make_promotion_fixture(root, "prod")
+                    if shell == "bash":
+                        result = self.run_promotion(runner, env, root, "--env", "prod", "-y", "--confirm-target", typed)
+                    else:
+                        scripts = runner.parent
+                        for ps_name in (
+                            "publish_app.ps1", "load_env.ps1", "invoke_sqlcl.ps1",
+                            "resolve_python.ps1", "check_db_target.ps1", "normalize_apx.ps1",
+                            "template_release.ps1",
+                        ):
+                            src = ROOT / "scripts" / ps_name
+                            if src.exists() and not (scripts / ps_name).exists():
+                                shutil.copy2(src, scripts / ps_name)
+                        result = subprocess.run(
+                            [pwsh_path, "-NoProfile", "-File", str(scripts / "publish_app.ps1"),
+                             "100", "--env", "prod", "-y", "--confirm-target", typed],
+                            cwd=root,
+                            env=env,
+                            input=b"",
+                            capture_output=True,
+                            check=False,
+                        )
+                    stdout = result.stdout.decode("utf-8", "replace")
+                    stderr = result.stderr.decode("utf-8", "replace")
 
-                self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
-                self.assertTrue(sql_log.exists())
+                    self.assertEqual(result.returncode, 0, stdout + stderr)
+                    self.assertIn(f"Confirmed by --yes and --confirm-target {typed.strip()}; the interactive prompt was skipped.", stdout)
+                    self.assertTrue(sql_log.exists())
 
     def test_confirm_target_mismatch_imports_nothing_on_production(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

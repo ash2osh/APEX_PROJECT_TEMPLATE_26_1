@@ -401,17 +401,18 @@ try {
     }
     $observedDbUniqueName = [string]$identityJson.identity.db_unique_name
     # ASHARIF 2026-12-23: compared as release run does: surrounding blanks and letter case do not matter
-    if ($observedDbUniqueName -ine $confirmTarget.Trim()) {
+    $confirmTrimmed = $confirmTarget.Trim()
+    if ($observedDbUniqueName -ine $confirmTrimmed) {
       throw "publish error: --confirm-target '$confirmTarget' does not match the observed db_unique_name '$observedDbUniqueName'; nothing imported"
     }
   }
   if ($appEnvironment -ne "dev" -and ($autoYes -or $confirmTargetGiven)) {
     if ($autoYes -and $confirmTargetGiven) {
-      Write-Output "Confirmed by --yes and --confirm-target $confirmTarget; the interactive prompt was skipped."
+      Write-Output "Confirmed by --yes and --confirm-target $confirmTrimmed; the interactive prompt was skipped."
     } elseif ($autoYes) {
       Write-Output "Confirmed by --yes; the interactive prompt was skipped."
     } else {
-      Write-Output "Confirmed by --confirm-target $confirmTarget; the interactive prompt was skipped."
+      Write-Output "Confirmed by --confirm-target $confirmTrimmed; the interactive prompt was skipped."
     }
   }
   # An import leaves no Builder timestamp, so a DEV publish stamps its own tag
