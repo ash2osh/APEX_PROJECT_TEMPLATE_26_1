@@ -58,7 +58,7 @@ List what the bundle depends on but does not install. `release check` and `relea
 ```
 
 - `object`, `column` and `routine` names are uppercase. A `routine` must be public in the package specification.
-- A `query` is one read-only `SELECT` or `WITH` that must return at least one row; `message` is what the refusal says. It follows the rules of `scripts/team.sh query` and may not name a database function. `SELECT COUNT(*)` always returns a row, so put the condition in `WHERE`. It runs in `schema`, so unqualified table names resolve there; `schema` may be left out when the bundle has exactly one.
+- A `query` is one read-only `SELECT` or `WITH` that must return at least one row; `message` is what the refusal says. It follows the rules of `scripts/team.sh query` and may not name a database function; a table alias counts too, so do not use an alias such as `v` (with APEX, `V` is a public function). `SELECT COUNT(*)` always returns a row, so put the condition in `WHERE`. It runs in `schema`, so unqualified table names resolve there; `schema` may be left out when the bundle has exactly one.
 - Each entry is tested with the login configured for its schema. When `.env` has none, the bundle's own login tests it, so an object that login cannot see counts as missing.
 - An object or column that the bundle installs itself is refused: `needs` is only for what must exist before the run. Do not list an object the bundle drops either, because a rerun or `--resume` after the drop would refuse.
 - A bundle with `DROP TABLE` or `DROP PACKAGE` and no `needs` gets a warning. Any release that drops an object must have `needs`.
@@ -71,7 +71,7 @@ List what the bundle depends on but does not install. `release check` and `relea
 
 ### Step 1 — Create or select a release folder
 
-List the folders offline (no `.env` or SQLcl needed). Open folders, closed folders ("Closed, do not add code") and deployed ones are separate groups, each folder with its features and environments:
+List the folders offline (no `.env` or SQLcl needed). Open folders, closed folders ("Closed, do not add code": `acceptsChanges` is `false`, or every step is superseded) and deployed ones are separate groups, each folder with its features and environments:
 
 ```bash
 scripts/team.sh release list
