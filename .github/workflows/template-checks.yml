@@ -260,7 +260,9 @@ jobs:
           echo "::error::the Windows shards did not all pass"
           exit 1
   macos-installer:
-    runs-on: macos-latest
+    # Intel on purpose: the arm64 pool behind macos-latest often has no free runner, and GitHub then cancels the
+    # job. The tests cover the macOS file system calls, which do not depend on the CPU.
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
