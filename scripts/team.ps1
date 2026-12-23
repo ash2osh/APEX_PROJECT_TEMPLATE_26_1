@@ -4,7 +4,8 @@
 # keeps option-like tokens (--schema=X, -x) that the parameter binder would take
 # for parameters, so the first token is always the command, as in team.sh.
 $Command = if ($args.Count -gt 0) { [string] $args[0] } else { "" }
-$Arguments = @($args | Select-Object -Skip 1 | ForEach-Object { [string] $_ })
+# An unquoted comma list (dev,staging) arrives as one array; it goes on as the text that was typed.
+$Arguments = @($args | Select-Object -Skip 1 | ForEach-Object { if ($_ -is [array]) { $_ -join "," } else { [string] $_ } })
 
 $ErrorActionPreference = "Stop"
 # Start from a known status: the finally block at the bottom reads it, and the

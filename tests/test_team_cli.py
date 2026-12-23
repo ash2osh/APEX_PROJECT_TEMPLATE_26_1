@@ -227,6 +227,22 @@ class TeamCliTests(unittest.TestCase):
                     payload = json.loads(listed.stdout)
                     self.assertIn(slug, [item["slug"] for item in payload["draft"]])
 
+    def test_powershell_forwards_a_comma_list_typed_without_quotes(self) -> None:
+        pwsh = _test_subprocess_safety.working_pwsh()
+        if not pwsh:
+            self.skipTest("PowerShell is unavailable")
+        with tempfile.TemporaryDirectory(prefix="release wrapper ") as temporary:
+            root = release_cli_checkout(Path(temporary))
+            script = root / "scripts" / "team.ps1"
+            created = subprocess.run(
+                [pwsh, "-NoProfile", "-Command",
+                 f"& '{script}' release new rel-a --feature Orders --environments dev,staging --developer-chose-new"],
+                cwd=root, env=dict(os.environ, PROJECT_ENV_FILE="/no/such/team-env"), capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(0, created.returncode, created.stdout + created.stderr)
+            manifest = json.loads((root / "releases" / "rel-a" / "release.json").read_text(encoding="utf-8"))
+            self.assertEqual(["dev", "staging"], manifest["environments"])
+
     def test_bash_forwards_converted_repo_root_to_native_python_for_release(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = release_cli_checkout(Path(temporary))

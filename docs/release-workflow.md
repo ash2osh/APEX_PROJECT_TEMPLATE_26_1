@@ -58,7 +58,7 @@ List what the bundle depends on but does not install. `release check` and `relea
 ```
 
 - `object`, `column` and `routine` names are uppercase. A `routine` must be public in the package specification.
-- A `query` is one read-only `SELECT` or `WITH` that must return at least one row; `message` is what the refusal says. It follows the rules of `scripts/team.sh query` and may not name a database function. `SELECT COUNT(*)` always returns a row, so put the condition in `WHERE`. `schema` may be left out when the bundle has exactly one schema.
+- A `query` is one read-only `SELECT` or `WITH` that must return at least one row; `message` is what the refusal says. It follows the rules of `scripts/team.sh query` and may not name a database function. `SELECT COUNT(*)` always returns a row, so put the condition in `WHERE`. It runs in `schema`, so unqualified table names resolve there; `schema` may be left out when the bundle has exactly one.
 - Each entry is tested with the login configured for its schema. When `.env` has none, the bundle's own login tests it, so an object that login cannot see counts as missing.
 - An object or column that the bundle installs itself is refused: `needs` is only for what must exist before the run. Do not list an object the bundle drops either, because a rerun or `--resume` after the drop would refuse.
 - A bundle with `DROP TABLE` or `DROP PACKAGE` and no `needs` gets a warning. Any release that drops an object must have `needs`.
