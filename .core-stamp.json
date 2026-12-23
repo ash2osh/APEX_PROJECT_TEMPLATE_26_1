@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "coreCommit": "60f2fd1ef45d0538e6219c3fa364c83c43b67ff7",
+  "coreCommit": "10e013dfda1c07505727ce80c1efdc9d70bfa5fd",
   "files": [
     {
       "path": "scripts/backup_db.ps1",
@@ -259,7 +259,7 @@
     },
     {
       "path": "scripts/release_drivers.py",
-      "sha256": "f8ae916e4290302d70f4330843bfa48a4829d6d3cbdd9dc27effc855d8ceeb4d",
+      "sha256": "f0d94d57b62a182470515e8e956cbe3827267e103442feaf1fb6a3767eb7bb9d",
       "executable": false
     },
     {
@@ -289,7 +289,7 @@
     },
     {
       "path": "scripts/release_run.py",
-      "sha256": "52aab38c7722d9bec0e7942730f6bd48cd1dcd43045b38333bc534dbccfe83bf",
+      "sha256": "10bea0ae8bbc01f19cb81238323336fb636f09b254c9164e447ed9ce02ba4299",
       "executable": false
     },
     {
@@ -364,7 +364,7 @@
     },
     {
       "path": "scripts/staging_neutralize.py",
-      "sha256": "c5b8cbee04644dfb16c0760f09870bb33883d7e45a663dfb6188a20c68ebc473",
+      "sha256": "dd0225efc81eaa5f51c45f616f0121b259be1bf3808fd3d420a0cec0cf685b53",
       "executable": false
     },
     {
@@ -754,7 +754,7 @@
     },
     {
       "path": "tests/test_release.py",
-      "sha256": "35a598054085f043f5c115d39967d5e0aeaa7e40be1ec9097e4270ee6f35d327",
+      "sha256": "1ea81775aab04de7e2779208e8615d7b365554dc14ddff58407f79baecf40bb0",
       "executable": false
     },
     {
@@ -824,7 +824,7 @@
     },
     {
       "path": "tests/test_staging_neutralize.py",
-      "sha256": "bf450f731815c54d3f8865bf275228a89c83d87e411668550683c3c2ceca9a2b",
+      "sha256": "442b40dc899bfb8eb26d674e06fb7f3a2a6669139797441dd41b6cf924b6e056",
       "executable": false
     },
     {

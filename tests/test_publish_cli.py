@@ -141,6 +141,7 @@ class PublishAppCliTests(unittest.TestCase):
             "    fi\n"
             "    case \"${FAKE_SQL_MODE:-success}\" in\n"
             "      sp2) printf '%s\\n' 'SP2-0640: Not connected' ;;\n"
+            "      sqlcl-error) printf '%s\\n' 'SQLcl Error: import stopped' 'Import successful.' 'APEX_IMPORT_VERIFIED:100' ;;\n"
             "      edit-then-fail) printf '%s\\n' '// saved during publish' >> \"$FAKE_SOURCE_DIR/application.apx\"; printf '%s\\n' 'SP2-0640: Not connected' ;;\n"
             "      no-sentinel) printf '%s\\n' 'Import successful.' ;;\n"
             "      skipped) printf '%s\\n' 'Workspace: NO_SUCH_WORKSPACE from deployment file: deployments/dev.json is invalid' 'APEX_IMPORT_VERIFIED:100' ;;\n"
@@ -384,7 +385,7 @@ class PublishAppCliTests(unittest.TestCase):
                 self.assertEqual(application.read_bytes(), original, "the source must not be stamped before the refusal")
 
     def test_client_error_or_missing_verification_never_reports_published(self) -> None:
-        for mode in ("sp2", "no-sentinel"):
+        for mode in ("sp2", "sqlcl-error", "no-sentinel"):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 runner, _, _, environment = self.make_publish_fixture(root)
@@ -1394,6 +1395,17 @@ class PublishAppCliTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
             self.assertIn("Confirmed by --yes and --confirm-target PRODDB_UNIQUE; the interactive prompt was skipped.", output)
             self.assertTrue(sql_log.exists())
+
+    def test_confirm_target_ignores_letter_case_and_surrounding_blanks(self) -> None:
+        # ASHARIF 2026-12-23: the same rule as release run, which passes the name on as it was typed
+        for typed in ("proddb_unique", " PRODDB_UNIQUE "):
+            with self.subTest(typed=typed), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                runner, sql_log, env = self.make_promotion_fixture(root, "prod")
+                result = self.run_promotion(runner, env, root, "--env", "prod", "-y", "--confirm-target", typed)
+
+                self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
+                self.assertTrue(sql_log.exists())
 
     def test_confirm_target_mismatch_imports_nothing_on_production(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

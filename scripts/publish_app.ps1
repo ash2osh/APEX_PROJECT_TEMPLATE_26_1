@@ -400,7 +400,8 @@ try {
       throw "publish error: --confirm-target: the observed db_unique_name is unavailable; nothing imported"
     }
     $observedDbUniqueName = [string]$identityJson.identity.db_unique_name
-    if ($observedDbUniqueName -cne $confirmTarget) {
+    # ASHARIF 2026-12-23: compared as release run does: surrounding blanks and letter case do not matter
+    if ($observedDbUniqueName -ine $confirmTarget.Trim()) {
       throw "publish error: --confirm-target '$confirmTarget' does not match the observed db_unique_name '$observedDbUniqueName'; nothing imported"
     }
   }
@@ -463,7 +464,7 @@ try {
   $sqlclOutput = [System.IO.File]::ReadAllText($transcriptFile)
   if (-not [string]::IsNullOrEmpty($sqlclOutput)) { Write-Output $sqlclOutput }
   if ($sqlclExit -ne 0) { throw "SQLcl application import failed with exit code $sqlclExit" }
-  if ([regex]::IsMatch($sqlclOutput, '(?i)\b(?:SP2|TNS|ORA|PLS|SQL)-[0-9]{4,5}:')) {
+  if ([regex]::IsMatch($sqlclOutput, '(?i)\b(?:(?:SP2|TNS|ORA|PLS|SQL)-[0-9]{4,5}|SQLcl Error):')) {
     throw "SQLcl reported a client or database error during the application import"
   }
   if (-not [regex]::IsMatch($sqlclOutput, "(?m)^\s*APEX_IMPORT_VERIFIED:$AppId\s*$")) {
@@ -498,7 +499,7 @@ try {
   if ($verifyExit -ne 0) {
     throw "post-import APEX export failed with exit code $verifyExit; the imported source was not verified"
   }
-  if ([regex]::IsMatch($verifyOutput, '(?i)\b(?:SP2|TNS|ORA|PLS|SQL)-[0-9]{4,5}:')) {
+  if ([regex]::IsMatch($verifyOutput, '(?i)\b(?:(?:SP2|TNS|ORA|PLS|SQL)-[0-9]{4,5}|SQLcl Error):')) {
     throw "SQLcl reported an error while verifying the post-import APEX source"
   }
 
