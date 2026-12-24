@@ -25,9 +25,25 @@ for DEV, staging and production) found 19 more problems, and fixing those uncove
 | `dev-test` | Neither built-in scenario could pass (three faults behind each other) | Both pass; the text report gives the reason of a failure |
 | `needs`, `release list`, `query`, `compare-env` | Missed renames and drops, a crash on a non-UTF-8 file, vague messages, 14,000 identical lines | Covered, named, explained, counted |
 
+**Second look before the merge:** two independent reviewers read the three pull requests. What they found and could be
+reproduced is fixed as well:
+
+| Area | Problem | Now |
+| --- | --- | --- |
+| Production gate | A staging record without a step order took any new order as the one staging ran | The order comes from `release.json` at the commits staging ran; unknown stays unproven |
+| `release run` | A first file that failed partway left no record, so the next run accepted what it broke | A failed run always leaves a record |
+| `release run --resume` | A failed resume forgot the starting point of schemas without a step | It is kept |
+| `release run --full` | It dropped the record of a failed run, also on production | Production keeps it; DEV and staging say so |
+| `query` | An error message could quote text from a result row | Only SQLcl's own error block is quoted |
+| `deploy --env prod` | Ignored files, an unreadable Git checkout and `--app-source-dir` on the project folder passed | Refused |
+| `staging-neutralize` | A full disk could empty the undo file while it was rewritten | The new file is written beside the old one first |
+| Backup, compare | A 4-byte character just before byte 4,000 shifted the repaired line | Counted in the units of a CLOB |
+| `compare-schema` | An object whose definition could not be read was called missing or extra | Left out; the read error is reported |
+| Pre-push check | The last line said all checks passed although a test was not run | It counts the tests that were not run |
+
 **Behaviour changed on purpose**
 
-1. `deploy --env prod` refuses an app folder with uncommitted files.
+1. `deploy --env prod` refuses an app folder with uncommitted or Git-ignored files, or one Git cannot check.
 2. A schedule status that differs after an import no longer fails publish or deploy.
 3. `staging-neutralize --apply` exits 1 while a job is still running, and does not stop it.
 4. After the upgrade, an app bundle that was staged with the two local export files in its fingerprint shows as stale

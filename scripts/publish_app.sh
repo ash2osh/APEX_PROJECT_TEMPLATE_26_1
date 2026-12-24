@@ -221,9 +221,9 @@ if [ -z "$sqlcl_connection" ] || [ -z "$expected_user" ]; then
   esac
 fi
 
-# ASHARIF 2026-12-24: production takes committed source only; staging gets a warning. A folder given with
-# --app-source-dir is a copy release run made from a commit.
-if [ "$app_environment" != dev ] && [ -z "$app_source_override" ]; then
+# ASHARIF 2026-12-24: production takes committed source only; staging gets a warning. The checker leaves out a folder
+# outside apps/, the copy release run made from a commit.
+if [ "$app_environment" != dev ]; then
   python3 "$REPO_ROOT/scripts/check_app_committed.py" "$REPO_ROOT" "$app_dir" --env "$app_environment" || exit $?
 fi
 

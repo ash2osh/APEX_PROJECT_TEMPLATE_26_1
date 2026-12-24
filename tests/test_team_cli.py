@@ -1389,6 +1389,7 @@ class TeamCliTests(unittest.TestCase):
         )
         fake_sql.chmod(0o755)
         fake_sqlcl.add_launcher(fake_bin)
+        _test_subprocess_safety.commit_apps(root)
         return scripts / "deploy.sh", sql_log
 
     def run_deploy(self, script: Path, sql_log: Path, *args: str, input_text: str = ""):
@@ -1462,8 +1463,7 @@ class TeamCliTests(unittest.TestCase):
     def test_manual_deploy_warns_about_source_that_is_not_committed(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             script, sql_log = self.make_deploy_checkout(Path(temporary))
-            subprocess.run(["git", "init", "-q"], cwd=script.parents[1], check=True, capture_output=True,
-                           stdin=subprocess.DEVNULL)
+            (script.parents[1] / "apps/DEMO/100/new-page.apx").write_text("page 2 ()\n", encoding="utf-8", newline="\n")
 
             result = self.run_deploy(script, sql_log, "--manual")
 

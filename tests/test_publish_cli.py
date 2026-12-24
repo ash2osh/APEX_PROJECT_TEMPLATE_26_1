@@ -1377,6 +1377,7 @@ class PublishAppCliTests(unittest.TestCase):
             (scripts / "application_lifecycle.py").write_text(self.FAKE_LIFECYCLE, encoding="utf-8")
             (scripts / "application_lifecycle.sql").write_text("-- test stand-in\n", encoding="utf-8")
         env["FAKE_SQL_CALLS"] = str(root / "sql-calls.txt")
+        _test_subprocess_safety.commit_apps(root)
         return runner, sql_log, env
 
     def run_promotion(self, runner: Path, env: dict, root: Path, *args: str, stdin: bytes | None = None):
@@ -1440,10 +1441,28 @@ class PublishAppCliTests(unittest.TestCase):
         page = root / "apps/DEMO/100/pages/p00001.apx"
         page.parent.mkdir(parents=True, exist_ok=True)
         page.write_text("page 1 ()\n", encoding="utf-8", newline="\n")
-        identity = ("-c", "user.name=t", "-c", "user.email=t@example.invalid")
-        for arguments in (("init", "-q"), ("add", "apps"), (*identity, "commit", "-q", "-m", "app")):
-            subprocess.run(["git", *arguments], cwd=root, check=True, capture_output=True, stdin=subprocess.DEVNULL)
+        _test_subprocess_safety.commit_apps(root)
         return page
+
+    def test_naming_the_project_folder_as_source_dir_does_not_skip_the_commit_check(self) -> None:
+        # Found in the review of 2026-12-24: --app-source-dir skipped the check for any folder.
+        confirmed = ("--env", "prod", "-y", "--confirm-target", "PRODDB_UNIQUE")
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            runner, sql_log, env = self.make_promotion_fixture(root, "prod")
+            page = self.commit_checkout(root)
+            copy = root / "scratch/release-run-1/DEMO/100"
+            shutil.copytree(root / "apps/DEMO/100", copy)
+            page.write_text("page 1 (x)\n", encoding="utf-8", newline="\n")
+            for folder in ("apps/DEMO/100", str(root / "apps/DEMO/100")):
+                result = self.run_promotion(runner, env, root, *confirmed, "--app-source-dir", folder)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("are not committed: apps/DEMO/100/pages/p00001.apx", result.stderr.decode("utf-8", "replace"))
+                self.assertFalse(sql_log.exists(), "nothing may be imported")
+            # The copy that release run makes from a commit is not checked again.
+            result = self.run_promotion(runner, env, root, *confirmed, "--app-source-dir", str(copy))
+            self.assertNotIn("not committed", result.stderr.decode("utf-8", "replace"))
+            self.assertTrue(sql_log.exists(), "the import of the copy must run")
 
     def test_production_takes_committed_source_only_and_staging_warns(self) -> None:
         # Seen live 2026-12-24: an edit that was never committed went to production without a word.

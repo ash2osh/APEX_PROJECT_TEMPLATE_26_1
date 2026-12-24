@@ -67,7 +67,8 @@ CI still runs both. When a step fails, the output ends with `CHECKS FAILED:` and
 
 `python3 scripts/pre_push_check.py --install-hook` runs it on every `git push` (it never replaces an existing hook).
 In a project created from the template, a changed test that `unittest` cannot run is named in a `note:` line instead of
-failing: a template test whose shared helper the post-clone cleanup removed, or a test written for another runner.
+failing: a template test whose shared helper the post-clone cleanup removed, or a test written for another runner. The
+last line then says how many changed test files were not run.
 Install Ruff once with `python3 -m pip install 'ruff>=0.5'`.
 
 ## Portability rules (why CI fails when local runs pass)

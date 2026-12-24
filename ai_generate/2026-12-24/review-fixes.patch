@@ -1,14 +1,12 @@
 diff --git a/scripts/deploy.sh b/scripts/deploy.sh
-index 2d47878..7d74381 100755
+index 2d47878..c182778 100755
 --- a/scripts/deploy.sh
 +++ b/scripts/deploy.sh
-@@ -114,6 +114,9 @@ printf 'Application: %s\nWorkspace: %s\nTarget Schema: %s\nConnection: %s\n' \
+@@ -114,6 +114,7 @@ printf 'Application: %s\nWorkspace: %s\nTarget Schema: %s\nConnection: %s\n' \
    "$app_id" "$workspace_name" "$parsing_schema" "${sqlcl_connection:-<not configured>}"
  
  if [ "$manual" = true ]; then
-+  if [ -z "$app_source_dir" ]; then
-+    python3 "$REPO_ROOT/scripts/check_app_committed.py" "$REPO_ROOT" "$app_dir" --env "$app_environment" --warn-only || true
-+  fi
++  python3 "$REPO_ROOT/scripts/check_app_committed.py" "$REPO_ROOT" "$app_dir" --env "$app_environment" --warn-only || true
    case "$app_environment" in
      staging)
        sqlcl_connection="${sqlcl_connection:-YOUR_STAGING_SQLCL_CONNECTION}"
@@ -32,16 +30,16 @@ index 94fb634..8aa9e74 100644
  if ($expectedUser -cne $parsingSchema) {
    $actingAsBanner = "Acting as schema $parsingSchema through ALTER SESSION SET CURRENT_SCHEMA; login is $expectedUser."
 diff --git a/scripts/publish_app.sh b/scripts/publish_app.sh
-index 318be29..a6bf8ec 100755
+index 318be29..6fcd751 100755
 --- a/scripts/publish_app.sh
 +++ b/scripts/publish_app.sh
 @@ -221,6 +221,12 @@ if [ -z "$sqlcl_connection" ] || [ -z "$expected_user" ]; then
    esac
  fi
  
-+# ASHARIF 2026-12-24: production takes committed source only; staging gets a warning. A folder given with
-+# --app-source-dir is a copy release run made from a commit.
-+if [ "$app_environment" != dev ] && [ -z "$app_source_override" ]; then
++# ASHARIF 2026-12-24: production takes committed source only; staging gets a warning. The checker leaves out a folder
++# outside apps/, the copy release run made from a commit.
++if [ "$app_environment" != dev ]; then
 +  python3 "$REPO_ROOT/scripts/check_app_committed.py" "$REPO_ROOT" "$app_dir" --env "$app_environment" || exit $?
 +fi
 +

@@ -742,6 +742,7 @@ class PublishCliTests(unittest.TestCase):
         )
         with tempfile.TemporaryDirectory() as temporary:
             script, environment = self.make_fixture(Path(temporary), "TWO", "TWO", extra)
+            _test_subprocess_safety.commit_apps(Path(temporary))
             # Production needs the observed name with -y; the lookup still runs first and refuses on ONE.
             for app_environment, flags, expected_lookup_environment in (
                 ("staging", ("-y",), "staging"),

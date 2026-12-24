@@ -142,8 +142,10 @@ question on staging. On production, `-y` alone is refused before any SQLcl sessi
 `-y --confirm-target <db_unique_name>` imports only when that name equals the `db_unique_name` read
 from the database before the import. `--confirm-target` alone replaces the question the same way.
 A mismatch imports nothing. Production takes committed app source only, so what was deployed can always be found in Git:
-uncommitted or untracked files in the app folder are refused before anything connects. Staging and
-`--manual` print a warning instead. `--manual` takes neither flag, and `publish --force` is unchanged.
+uncommitted, untracked and Git-ignored files in the app folder are refused before anything connects (except
+`apex-team-export.json` and `deployments/default.json`, which `export` writes), and so is a folder Git cannot check.
+Staging and `--manual` print a warning instead. `--app-source-dir` is for the copy `release run` makes from a commit, so
+a folder outside `apps/` is not checked. `--manual` takes neither flag, and `publish --force` is unchanged.
 `publish` keeps no run report, so the printed `Confirmed by ...` line is its only record; a
 rollout that runs an app deployment records the confirmation in its own report.
 
@@ -154,6 +156,7 @@ rollout that runs an app deployment records the confirmation in its own report.
 | `piped or redirected answers are not accepted` | The question got its answer from a pipe or file. Run the command in a terminal, or pass `--yes`. |
 | `--confirm-target applies only to --env staging or prod` | Used on DEV. |
 | `file(s) of apps/... are not committed` | On production: nothing ran; commit or stash the files it names, then deploy again. On staging it is a warning. |
+| `Git cannot tell whether apps/... is committed` | The project is not a Git checkout, or Git cannot read it. On production nothing ran: run the `git status` command it prints and solve that first. On staging it is a note. |
 | `--yes and --confirm-target do not apply to --manual` | `deploy --manual` connects to nothing and asks nothing. |
 
 ## Other refusals
@@ -223,7 +226,9 @@ live version, then reconcile and commit.
 
 After a successful DEV import, `publish` exports the app again and compares the
 APEXlang file names and bytes with the local source, excluding the local deployment
-descriptors and export marker. It advances the drift baseline only when that source
+descriptors and export marker. An automation's schedule status may differ, because
+publish keeps the status the target had; it prints a `NOTICE` for that.
+Publish advances the drift baseline only when that source
 matches and the live Builder revision stayed stable during the verification export.
 If SQLcl reports an error, the source differs, or the revision is ambiguous, publish
 fails and leaves the old baseline in place. SQLcl can exit successfully without
