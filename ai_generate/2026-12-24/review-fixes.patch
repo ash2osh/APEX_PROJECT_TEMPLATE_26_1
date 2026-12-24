@@ -47,7 +47,7 @@ index 318be29..6fcd751 100755
  if [ "$expected_user" != "$parsing_schema" ]; then
    acting_as_banner="Acting as schema $parsing_schema through ALTER SESSION SET CURRENT_SCHEMA; login is $expected_user."
 diff --git a/scripts/verify_publish_state.py b/scripts/verify_publish_state.py
-index 5080614..ac6331d 100644
+index 5080614..9ce387d 100644
 --- a/scripts/verify_publish_state.py
 +++ b/scripts/verify_publish_state.py
 @@ -11,6 +11,7 @@ import tempfile
@@ -93,7 +93,18 @@ index 5080614..ac6331d 100644
  
  
  def read_verified_revision(app_id: int, before_file: Path, after_file: Path) -> AppState:
-@@ -162,7 +170,7 @@ def main(argv: list[str] | None = None) -> int:
+@@ -146,6 +154,10 @@ def advance_baseline(app_id: int, source_dir: Path, revision: AppState) -> None:
+ 
+ 
+ def main(argv: list[str] | None = None) -> int:
++    # A Windows pipe is cp1252 by default; the import has succeeded, so a name it cannot show must not fail this check.
++    for stream in (sys.stdout, sys.stderr):
++        if hasattr(stream, "reconfigure"):
++            stream.reconfigure(errors="backslashreplace")
+     parser = argparse.ArgumentParser(description=__doc__)
+     parser.add_argument("app_id", type=int)
+     parser.add_argument("source_dir", type=Path)
+@@ -162,7 +174,7 @@ def main(argv: list[str] | None = None) -> int:
          source_dir = validate_app_source(args.repo_root, args.source_dir)
          exported_dir = args.exported_dir.resolve(strict=True)
          try:
@@ -102,7 +113,7 @@ index 5080614..ac6331d 100644
          except ValueError as mismatch:
              raise ValueError(f"{mismatch}{replaced_import_hint(source_dir, exported_dir)}") from mismatch
          revision = read_verified_revision(args.app_id, args.before_file, args.after_file)
-@@ -172,6 +180,9 @@ def main(argv: list[str] | None = None) -> int:
+@@ -172,6 +184,9 @@ def main(argv: list[str] | None = None) -> int:
          print(f"publish verification error: {exc}", file=sys.stderr)
          return 1
  

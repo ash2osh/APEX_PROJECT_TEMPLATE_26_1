@@ -143,7 +143,8 @@ question on staging. On production, `-y` alone is refused before any SQLcl sessi
 from the database before the import. `--confirm-target` alone replaces the question the same way.
 A mismatch imports nothing. Production takes committed app source only, so what was deployed can always be found in Git:
 uncommitted, untracked and Git-ignored files in the app folder are refused before anything connects (except
-`apex-team-export.json` and `deployments/default.json`, which `export` writes), and so is a folder Git cannot check.
+`apex-team-export.json` and `deployments/default.json`, which `export` writes), also inside a Git submodule, and so is a
+folder Git cannot check.
 Staging and `--manual` print a warning instead. `--app-source-dir` is for the copy `release run` makes from a commit, so
 a folder outside `apps/` is not checked. `--manual` takes neither flag, and `publish --force` is unchanged.
 `publish` keeps no run report, so the printed `Confirmed by ...` line is its only record; a

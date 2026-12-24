@@ -154,6 +154,10 @@ def advance_baseline(app_id: int, source_dir: Path, revision: AppState) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # A Windows pipe is cp1252 by default; the import has succeeded, so a name it cannot show must not fail this check.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("app_id", type=int)
     parser.add_argument("source_dir", type=Path)

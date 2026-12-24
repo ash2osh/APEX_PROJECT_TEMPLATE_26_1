@@ -41,6 +41,21 @@ reproduced is fixed as well:
 | `compare-schema` | An object whose definition could not be read was called missing or extra | Left out; the read error is reported |
 | Pre-push check | The last line said all checks passed although a test was not run | It counts the tests that were not run |
 
+**Third look:** two more reviewers read the result. Two of the faults they found came from the fixes above. All that could
+be reproduced is fixed:
+
+| Area | Problem | Now |
+| --- | --- | --- |
+| `release run --resume` | A retry without `--resume` that finished no file emptied the list of finished files | The list is kept; a run that stops before its first apply session writes nothing |
+| `compare-schema` | An index missing on the target was not reported when another table had one of that name | Only objects that were asked for count as not read |
+| Production gate | Steps moved between a failed run and `--resume` could count as proven | They stay unproven, also after the next staging run |
+| Production gate | The order read from Git named steps `adopt` had left out, and failed on file names without their folder | Read with the same rules as the bundle |
+| `release run --resume` | A failed run on another database could take over the starting point of the first one | The record keeps the database it was read on |
+| `query` | A row starting with "Unknown connection", or a literal of the query, could be quoted | Neither is |
+| `deploy --env prod` | Git-ignored files inside a submodule passed; the variables of a Git hook confused the check | Checked inside submodules; the variables are ignored |
+| Publish on Windows | A name the console cannot show failed the check after a good import | The name is shown escaped |
+| Pre-push check | A removed test helper without an underscore made the check fail | Known from the lock file |
+
 **Behaviour changed on purpose**
 
 1. `deploy --env prod` refuses an app folder with uncommitted or Git-ignored files, or one Git cannot check.

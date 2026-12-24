@@ -1,10 +1,12 @@
 import json
+import os
 import subprocess
 import _test_subprocess_safety  # noqa: F401
 import tempfile
 import unittest
 import sys
 from pathlib import Path
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -226,6 +228,18 @@ class VerifyPublishStateTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertNotIn("NOTICE", result.stdout)  # said by the first check of a DEV publish
                 self.assertIn("2026-09-26T09:30:00", marker_path.read_text(encoding="utf-8"))
+
+    # A Windows pipe is cp1252 by default. The import has succeeded by then, so the check must not fail on a name.
+    def test_a_name_the_console_cannot_show_does_not_fail_the_check(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary, mock.patch.dict(os.environ, {"PYTHONIOENCODING": "cp1252"}):
+            source, exported, before, after, _ = self.make_fixture(Path(temporary))
+            for root, status in ((source, "active"), (exported, "")):
+                self.write_automation(root, status)
+                automation = root / "shared-components/automations/nightly-orders.apx"
+                automation.rename(automation.with_name("\u062a\u0646\u0628\u064a\u0647.apx"))
+            result = self.run_verifier(source, exported, before, after, record=False)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("NOTICE: automation \\u062a", result.stdout)
 
     def test_another_change_in_an_automation_still_stops_the_baseline(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
