@@ -8,6 +8,11 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
+WORKFLOW = ROOT / ".github" / "workflows" / "template-checks.yml"
+# ASHARIF 2026-12-24: the post-clone cleanup removes this workflow from a project; the template itself must keep it.
+template_workflow_only = unittest.skipIf(
+    (ROOT / ".template-lock.json").exists() and not WORKFLOW.is_file(), "this project removed the template's own workflow",
+)
 DOCS = (
     ROOT / "AGENTS.md",
     ROOT / "CLAUDE.md",
@@ -245,18 +250,20 @@ class DocumentationContractTests(unittest.TestCase):
             with self.subTest(required=required):
                 self.assertIn(required, guide)
 
+    @template_workflow_only
     def test_ci_runs_behavioral_unittest_suite(self) -> None:
-        workflow = (ROOT / ".github" / "workflows" / "template-checks.yml").read_text(encoding="utf-8")
+        workflow = WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("python3 scripts/ci_run_tests.py", workflow)
         self.assertIn("python scripts/ci_run_tests.py", workflow)
         self.assertIn('"discover", "-s", "tests", "-v"', (ROOT / "scripts" / "ci_run_tests.py").read_text(encoding="utf-8"))
         self.assertIn("python3 -m pip install --dry-run", workflow)
         self.assertIn(".[graph]", workflow)
 
+    @template_workflow_only
     def test_ci_shards_windows_and_scopes_each_run(self) -> None:
         # ASHARIF 2026-11-26: three Windows shards, one required `windows-offline` result, docs-only and push runs
         # skip the heavy jobs, and the full matrix runs nightly.
-        workflow = (ROOT / ".github" / "workflows" / "template-checks.yml").read_text(encoding="utf-8")
+        workflow = WORKFLOW.read_text(encoding="utf-8")
         headers = [(match.start(), match.group(1)) for match in re.finditer(r"(?m)^  ([A-Za-z0-9_-]+):$", workflow)]
         jobs = {}
         for index, (start, name) in enumerate(headers):
@@ -276,9 +283,10 @@ class DocumentationContractTests(unittest.TestCase):
         self.assertNotIn("needs:", jobs["offline"])
         self.assertNotIn("needs:", jobs["macos-installer"])
 
+    @template_workflow_only
     def test_ci_runs_the_suite_on_the_oldest_and_the_newest_linux_python(self) -> None:
         # `offline` keeps its name (a required check) on the oldest supported Python; the newest 3.x runs beside it.
-        workflow = (ROOT / ".github" / "workflows" / "template-checks.yml").read_text(encoding="utf-8")
+        workflow = WORKFLOW.read_text(encoding="utf-8")
         headers = [(match.start(), match.group(1)) for match in re.finditer(r"(?m)^  ([A-Za-z0-9_-]+):$", workflow)]
         jobs = {}
         for index, (start, name) in enumerate(headers):
