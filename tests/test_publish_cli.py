@@ -1454,13 +1454,13 @@ class PublishAppCliTests(unittest.TestCase):
             copy = root / "scratch/release-run-1/DEMO/100"
             shutil.copytree(root / "apps/DEMO/100", copy)
             page.write_text("page 1 (x)\n", encoding="utf-8", newline="\n")
-            for folder in ("apps/DEMO/100", str(root / "apps/DEMO/100")):
+            for folder in ("apps/DEMO/100", (root / "apps/DEMO/100").as_posix()):
                 result = self.run_promotion(runner, env, root, *confirmed, "--app-source-dir", folder)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("are not committed: apps/DEMO/100/pages/p00001.apx", result.stderr.decode("utf-8", "replace"))
                 self.assertFalse(sql_log.exists(), "nothing may be imported")
             # The copy that release run makes from a commit is not checked again.
-            result = self.run_promotion(runner, env, root, *confirmed, "--app-source-dir", str(copy))
+            result = self.run_promotion(runner, env, root, *confirmed, "--app-source-dir", copy.as_posix())
             self.assertNotIn("not committed", result.stderr.decode("utf-8", "replace"))
             self.assertTrue(sql_log.exists(), "the import of the copy must run")
 
