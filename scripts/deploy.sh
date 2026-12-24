@@ -114,6 +114,7 @@ printf 'Application: %s\nWorkspace: %s\nTarget Schema: %s\nConnection: %s\n' \
   "$app_id" "$workspace_name" "$parsing_schema" "${sqlcl_connection:-<not configured>}"
 
 if [ "$manual" = true ]; then
+  python3 "$REPO_ROOT/scripts/check_app_committed.py" "$REPO_ROOT" "$app_dir" --env "$app_environment" --warn-only || true
   case "$app_environment" in
     staging)
       sqlcl_connection="${sqlcl_connection:-YOUR_STAGING_SQLCL_CONNECTION}"

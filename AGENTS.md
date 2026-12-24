@@ -91,8 +91,8 @@ commands keep their owner-login checks ([docs/login-acts-as-schema.md](docs/logi
   work or a teammate's import (export and reconcile, then retry), stamps
   `[DEVELOPER_NAME-YYYY-MM-DDrNNN]` onto the version in `application.apx` (commit it;
   `deploy` ships it unchanged), and advances the DEV baseline only when a re-export
-  matches byte for byte. Use `--force` only when the user explicitly directs an
-  override after review. When publish refuses, follow
+  matches byte for byte (automation status aside). Use `--force` only when the user
+  explicitly directs an override after review. When publish refuses, follow
   [docs/publish-rules.md](docs/publish-rules.md).
 - **Release bundles (`releases/<slug>/`):** One folder per release with
   `release.json`, `01-ddl/`, `02-code/`, `03-ords/` and `04-verify/`.

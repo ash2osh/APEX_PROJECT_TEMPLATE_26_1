@@ -11,6 +11,7 @@ import tempfile
 from datetime import datetime
 from pathlib import Path
 
+from automation_status import StatusDifference, schedule_status_difference
 from record_export_state import AppState, marker_payload, read_state
 from stamp_publish_version import PUBLISH_TAG, VERSION_LINE, parse_version
 from validate_app_source import validate_app_source
@@ -64,7 +65,8 @@ def replaced_import_hint(source_dir: Path, exported_dir: Path) -> str:
     )
 
 
-def verify_source_bytes(source_dir: Path, exported_dir: Path) -> None:
+def verify_source_bytes(source_dir: Path, exported_dir: Path) -> list[StatusDifference]:
+    """Raise when the re-export differs; return the automations whose schedule status alone does."""
     source_files_by_path = source_files(source_dir)
     exported_files_by_path = source_files(exported_dir)
     missing = sorted(
@@ -81,15 +83,21 @@ def verify_source_bytes(source_dir: Path, exported_dir: Path) -> None:
             details.append("unexpected in re-export: " + ", ".join(path.as_posix() for path in unexpected))
         raise ValueError("APEXlang source file set does not match the post-import re-export (" + "; ".join(details) + ")")
 
-    for relative, source_path in source_files_by_path.items():
+    statuses: list[StatusDifference] = []
+    for relative, source_path in sorted(source_files_by_path.items()):
         if relative not in exported_files_by_path:
             continue  # an empty script the export leaves out, accepted above
-        if source_path.read_bytes() != exported_files_by_path[relative].read_bytes():
-            raise ValueError(f"APEXlang source bytes do not match the post-import re-export: {relative.as_posix()}")
+        expected, observed = source_path.read_bytes(), exported_files_by_path[relative].read_bytes()
+        if expected != observed:
+            status = schedule_status_difference(relative, expected, observed)
+            if status is None:
+                raise ValueError(f"APEXlang source bytes do not match the post-import re-export: {relative.as_posix()}")
+            statuses.append(status)
 
     for required in (Path("application.apx"), Path(".apex/apexlang.json")):
         if required not in source_files_by_path:
             raise ValueError(f"required APEXlang source file is missing: {required.as_posix()}")
+    return statuses
 
 
 def read_verified_revision(app_id: int, before_file: Path, after_file: Path) -> AppState:
@@ -146,6 +154,10 @@ def advance_baseline(app_id: int, source_dir: Path, revision: AppState) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # A Windows pipe is cp1252 by default; the import has succeeded, so a name it cannot show must not fail this check.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("app_id", type=int)
     parser.add_argument("source_dir", type=Path)
@@ -162,7 +174,7 @@ def main(argv: list[str] | None = None) -> int:
         source_dir = validate_app_source(args.repo_root, args.source_dir)
         exported_dir = args.exported_dir.resolve(strict=True)
         try:
-            verify_source_bytes(source_dir, exported_dir)
+            statuses = verify_source_bytes(source_dir, exported_dir)
         except ValueError as mismatch:
             raise ValueError(f"{mismatch}{replaced_import_hint(source_dir, exported_dir)}") from mismatch
         revision = read_verified_revision(args.app_id, args.before_file, args.after_file)
@@ -172,6 +184,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"publish verification error: {exc}", file=sys.stderr)
         return 1
 
+    if not args.record_baseline:  # publish runs this check twice on DEV; say it once
+        for status in statuses:
+            print(status.notice())
     print(f"APEX_PUBLISH_SOURCE_VERIFIED:{args.app_id}")
     return 0
 

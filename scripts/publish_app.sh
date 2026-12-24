@@ -221,6 +221,12 @@ if [ -z "$sqlcl_connection" ] || [ -z "$expected_user" ]; then
   esac
 fi
 
+# ASHARIF 2026-12-24: production takes committed source only; staging gets a warning. The checker leaves out a folder
+# outside apps/, the copy release run made from a commit.
+if [ "$app_environment" != dev ]; then
+  python3 "$REPO_ROOT/scripts/check_app_committed.py" "$REPO_ROOT" "$app_dir" --env "$app_environment" || exit $?
+fi
+
 acting_as_banner=""
 if [ "$expected_user" != "$parsing_schema" ]; then
   acting_as_banner="Acting as schema $parsing_schema through ALTER SESSION SET CURRENT_SCHEMA; login is $expected_user."

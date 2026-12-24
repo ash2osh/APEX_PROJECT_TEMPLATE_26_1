@@ -231,7 +231,7 @@ class CheckDbTargetTests(unittest.TestCase):
 
 class BackupCliTests(unittest.TestCase):
     NAMES = (
-        "backup_db.sh", "backup_db.sql", "backup_manifest.py", "load_env.sh", "check_db_target.sh", "sqlcl_safe.sh", "replace_mirror.sh",
+        "backup_db.sh", "backup_db.sql", "backup_db_long_lines.sql", "backup_manifest.py", "load_env.sh", "check_db_target.sh", "sqlcl_safe.sh", "replace_mirror.sh",
     )
 
     def make_checkout(self, root: Path, replacements: dict[str, str]) -> tuple[Path, dict[str, str]]:
@@ -588,7 +588,7 @@ class PublishCliTests(unittest.TestCase):
     NAMES = (
         "publish_app.sh", "publish_app.sql", "load_env.sh", "check_db_target.sh", "export_apps.sql",
         "lookup_app_schema.sql", "verify_db_access.sql", "normalize_apx.sh", "record_export_state.py",
-        "verify_publish_state.py", "validate_app_source.py", "deployment_descriptor.py", "path_utils.py", "stamp_publish_version.py",
+        "verify_publish_state.py", "automation_status.py", "validate_app_source.py", "check_app_committed.py", "deployment_descriptor.py", "path_utils.py", "stamp_publish_version.py",
         "check_builder_drift.py", "check_builder_drift.sql", "sqlcl_safe.sh",
     )
 
@@ -742,6 +742,7 @@ class PublishCliTests(unittest.TestCase):
         )
         with tempfile.TemporaryDirectory() as temporary:
             script, environment = self.make_fixture(Path(temporary), "TWO", "TWO", extra)
+            _test_subprocess_safety.commit_apps(Path(temporary))
             # Production needs the observed name with -y; the lookup still runs first and refuses on ONE.
             for app_environment, flags, expected_lookup_environment in (
                 ("staging", ("-y",), "staging"),
@@ -808,7 +809,7 @@ class PowerShellDoctorCliTests(DoctorCliTests):
 
 @unittest.skipUnless(PWSH, "PowerShell Core is not installed")
 class PowerShellBackupCliTests(BackupCliTests):
-    NAMES = ("backup_db.ps1", "backup_db.sql", "backup_manifest.py", "load_env.ps1", "check_db_target.ps1", "invoke_sqlcl.ps1", "resolve_python.ps1", "replace_mirror.ps1")
+    NAMES = ("backup_db.ps1", "backup_db.sql", "backup_db_long_lines.sql", "backup_manifest.py", "load_env.ps1", "check_db_target.ps1", "invoke_sqlcl.ps1", "resolve_python.ps1", "replace_mirror.ps1")
 
     def test_backup_profile_loop_does_not_shadow_automatic_profile_variable(self) -> None:
         source = (ROOT / "scripts" / "backup_db.ps1").read_text(encoding="utf-8")
@@ -830,7 +831,7 @@ class PowerShellPublishCliTests(PublishCliTests):
     NAMES = (
         "publish_app.ps1", "publish_app.sql", "load_env.ps1", "check_db_target.ps1", "invoke_sqlcl.ps1", "resolve_python.ps1",
         "export_apps.sql", "lookup_app_schema.sql", "verify_db_access.sql", "normalize_apx.ps1",
-        "record_export_state.py", "verify_publish_state.py", "validate_app_source.py", "deployment_descriptor.py", "path_utils.py",
+        "record_export_state.py", "verify_publish_state.py", "automation_status.py", "validate_app_source.py", "check_app_committed.py", "deployment_descriptor.py", "path_utils.py",
         "stamp_publish_version.py", "check_builder_drift.py", "check_builder_drift.sql",
     )
 

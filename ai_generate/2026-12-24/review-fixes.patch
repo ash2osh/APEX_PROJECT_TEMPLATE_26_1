@@ -1,0 +1,125 @@
+diff --git a/scripts/deploy.sh b/scripts/deploy.sh
+index 2d47878..c182778 100755
+--- a/scripts/deploy.sh
++++ b/scripts/deploy.sh
+@@ -114,6 +114,7 @@ printf 'Application: %s\nWorkspace: %s\nTarget Schema: %s\nConnection: %s\n' \
+   "$app_id" "$workspace_name" "$parsing_schema" "${sqlcl_connection:-<not configured>}"
+ 
+ if [ "$manual" = true ]; then
++  python3 "$REPO_ROOT/scripts/check_app_committed.py" "$REPO_ROOT" "$app_dir" --env "$app_environment" --warn-only || true
+   case "$app_environment" in
+     staging)
+       sqlcl_connection="${sqlcl_connection:-YOUR_STAGING_SQLCL_CONNECTION}"
+diff --git a/scripts/publish_app.ps1 b/scripts/publish_app.ps1
+index 94fb634..8aa9e74 100644
+--- a/scripts/publish_app.ps1
++++ b/scripts/publish_app.ps1
+@@ -226,6 +226,14 @@ if ([string]::IsNullOrWhiteSpace($sqlclConnection) -or [string]::IsNullOrWhiteSp
+   }
+ }
+ 
++# ASHARIF 2026-12-24: production takes committed source only; staging gets a warning.
++if ($appEnvironment -ne "dev") {
++  $committedPython = Resolve-TeamPython
++  if ($null -eq $committedPython) { throw "publish error: Python 3.10 or newer is required to check the application source" }
++  & $committedPython.Path @($committedPython.Prefix) (Join-Path $PSScriptRoot "check_app_committed.py") $repoRoot $appDir --env $appEnvironment
++  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
++}
++
+ $actingAsBanner = ""
+ if ($expectedUser -cne $parsingSchema) {
+   $actingAsBanner = "Acting as schema $parsingSchema through ALTER SESSION SET CURRENT_SCHEMA; login is $expectedUser."
+diff --git a/scripts/publish_app.sh b/scripts/publish_app.sh
+index 318be29..6fcd751 100755
+--- a/scripts/publish_app.sh
++++ b/scripts/publish_app.sh
+@@ -221,6 +221,12 @@ if [ -z "$sqlcl_connection" ] || [ -z "$expected_user" ]; then
+   esac
+ fi
+ 
++# ASHARIF 2026-12-24: production takes committed source only; staging gets a warning. The checker leaves out a folder
++# outside apps/, the copy release run made from a commit.
++if [ "$app_environment" != dev ]; then
++  python3 "$REPO_ROOT/scripts/check_app_committed.py" "$REPO_ROOT" "$app_dir" --env "$app_environment" || exit $?
++fi
++
+ acting_as_banner=""
+ if [ "$expected_user" != "$parsing_schema" ]; then
+   acting_as_banner="Acting as schema $parsing_schema through ALTER SESSION SET CURRENT_SCHEMA; login is $expected_user."
+diff --git a/scripts/verify_publish_state.py b/scripts/verify_publish_state.py
+index 5080614..9ce387d 100644
+--- a/scripts/verify_publish_state.py
++++ b/scripts/verify_publish_state.py
+@@ -11,6 +11,7 @@ import tempfile
+ from datetime import datetime
+ from pathlib import Path
+ 
++from automation_status import StatusDifference, schedule_status_difference
+ from record_export_state import AppState, marker_payload, read_state
+ from stamp_publish_version import PUBLISH_TAG, VERSION_LINE, parse_version
+ from validate_app_source import validate_app_source
+@@ -64,7 +65,8 @@ def replaced_import_hint(source_dir: Path, exported_dir: Path) -> str:
+     )
+ 
+ 
+-def verify_source_bytes(source_dir: Path, exported_dir: Path) -> None:
++def verify_source_bytes(source_dir: Path, exported_dir: Path) -> list[StatusDifference]:
++    """Raise when the re-export differs; return the automations whose schedule status alone does."""
+     source_files_by_path = source_files(source_dir)
+     exported_files_by_path = source_files(exported_dir)
+     missing = sorted(
+@@ -81,15 +83,21 @@ def verify_source_bytes(source_dir: Path, exported_dir: Path) -> None:
+             details.append("unexpected in re-export: " + ", ".join(path.as_posix() for path in unexpected))
+         raise ValueError("APEXlang source file set does not match the post-import re-export (" + "; ".join(details) + ")")
+ 
+-    for relative, source_path in source_files_by_path.items():
++    statuses: list[StatusDifference] = []
++    for relative, source_path in sorted(source_files_by_path.items()):
+         if relative not in exported_files_by_path:
+             continue  # an empty script the export leaves out, accepted above
+-        if source_path.read_bytes() != exported_files_by_path[relative].read_bytes():
+-            raise ValueError(f"APEXlang source bytes do not match the post-import re-export: {relative.as_posix()}")
++        expected, observed = source_path.read_bytes(), exported_files_by_path[relative].read_bytes()
++        if expected != observed:
++            status = schedule_status_difference(relative, expected, observed)
++            if status is None:
++                raise ValueError(f"APEXlang source bytes do not match the post-import re-export: {relative.as_posix()}")
++            statuses.append(status)
+ 
+     for required in (Path("application.apx"), Path(".apex/apexlang.json")):
+         if required not in source_files_by_path:
+             raise ValueError(f"required APEXlang source file is missing: {required.as_posix()}")
++    return statuses
+ 
+ 
+ def read_verified_revision(app_id: int, before_file: Path, after_file: Path) -> AppState:
+@@ -146,6 +154,10 @@ def advance_baseline(app_id: int, source_dir: Path, revision: AppState) -> None:
+ 
+ 
+ def main(argv: list[str] | None = None) -> int:
++    # A Windows pipe is cp1252 by default; the import has succeeded, so a name it cannot show must not fail this check.
++    for stream in (sys.stdout, sys.stderr):
++        if hasattr(stream, "reconfigure"):
++            stream.reconfigure(errors="backslashreplace")
+     parser = argparse.ArgumentParser(description=__doc__)
+     parser.add_argument("app_id", type=int)
+     parser.add_argument("source_dir", type=Path)
+@@ -162,7 +174,7 @@ def main(argv: list[str] | None = None) -> int:
+         source_dir = validate_app_source(args.repo_root, args.source_dir)
+         exported_dir = args.exported_dir.resolve(strict=True)
+         try:
+-            verify_source_bytes(source_dir, exported_dir)
++            statuses = verify_source_bytes(source_dir, exported_dir)
+         except ValueError as mismatch:
+             raise ValueError(f"{mismatch}{replaced_import_hint(source_dir, exported_dir)}") from mismatch
+         revision = read_verified_revision(args.app_id, args.before_file, args.after_file)
+@@ -172,6 +184,9 @@ def main(argv: list[str] | None = None) -> int:
+         print(f"publish verification error: {exc}", file=sys.stderr)
+         return 1
+ 
++    if not args.record_baseline:  # publish runs this check twice on DEV; say it once
++        for status in statuses:
++            print(status.notice())
+     print(f"APEX_PUBLISH_SOURCE_VERIFIED:{args.app_id}")
+     return 0
+ 
