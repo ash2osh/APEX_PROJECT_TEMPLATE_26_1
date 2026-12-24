@@ -31,6 +31,7 @@ class BackupDbCliTests(unittest.TestCase):
             names = (
                 "backup_db.ps1",
                 "backup_db.sql",
+                "backup_db_long_lines.sql",
                 "backup_manifest.py",
                 "load_env.ps1",
                 "check_db_target.ps1",
@@ -41,6 +42,7 @@ class BackupDbCliTests(unittest.TestCase):
             names = (
                 "backup_db.sh",
                 "backup_db.sql",
+                "backup_db_long_lines.sql",
                 "backup_manifest.py",
                 "load_env.sh",
                 "check_db_target.sh",

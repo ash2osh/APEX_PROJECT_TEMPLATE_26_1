@@ -41,11 +41,11 @@ class VerifyPublishStateTests(unittest.TestCase):
         after.write_text("2026-09-26T09:30:00|2026-09-26T09:30:04|Release 1.0\n", encoding="utf-8")
         return source, exported, before, after, marker
 
-    def run_verifier(self, source: Path, exported: Path, before: Path, after: Path):
+    def run_verifier(self, source: Path, exported: Path, before: Path, after: Path, *, record: bool = True):
         return subprocess.run(
             [
                 sys.executable, str(VERIFIER), "100", str(source), str(exported), str(before), str(after),
-                "--repo-root", str(source.parent), "--record-baseline",
+                "--repo-root", str(source.parent), *(["--record-baseline"] if record else []),
             ],
             text=True,
             capture_output=True,
@@ -197,6 +197,48 @@ class VerifyPublishStateTests(unittest.TestCase):
     # SQLcl's starter application (apex generate) ships supporting-objects/deinstall-script.sql
     # with no content, and APEX leaves an empty script out of an export.
     DEINSTALL = Path("supporting-objects") / "deinstall-script.sql"
+
+    # Seen live 2026-12-24: such an app could not be deployed where its automation is new or was switched off.
+    def write_automation(self, root: Path, status: str, code: str = "null;") -> None:
+        path = root / "shared-components/automations/nightly-orders.apx"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        line = f"        scheduleStatus: {status}\n" if status else ""
+        path.write_bytes((
+            "automation nightly-orders (\n    name: Nightly\n    execution {\n        scheduleExpression: FREQ=DAILY\n"
+            f"{line}    }}\n    action note (\n        name: {code}\n    )\n)\n"
+        ).encode())
+
+    def test_an_automation_that_is_disabled_on_the_target_is_a_notice(self) -> None:
+        for source_status, live_status, text in (
+            ("active", "", "is active in the source but disabled on the target"),
+            ("", "active", "is disabled in the source but active on the target"),
+        ):
+            with self.subTest(source=source_status), tempfile.TemporaryDirectory() as temporary:
+                source, exported, before, after, marker_path = self.make_fixture(Path(temporary))
+                self.write_automation(source, source_status)
+                self.write_automation(exported, live_status)
+                checked = self.run_verifier(source, exported, before, after, record=False)
+                self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
+                self.assertIn("NOTICE: automation nightly-orders " + text, checked.stdout)
+
+                result = self.run_verifier(source, exported, before, after)
+
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertNotIn("NOTICE", result.stdout)  # said by the first check of a DEV publish
+                self.assertIn("2026-09-26T09:30:00", marker_path.read_text(encoding="utf-8"))
+
+    def test_another_change_in_an_automation_still_stops_the_baseline(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            source, exported, before, after, marker_path = self.make_fixture(Path(temporary))
+            original_marker = marker_path.read_bytes()
+            self.write_automation(source, "active")
+            self.write_automation(exported, "", code="delete_all;")
+
+            result = self.run_verifier(source, exported, before, after)
+
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("shared-components/automations/nightly-orders.apx", result.stderr)
+            self.assertEqual(marker_path.read_bytes(), original_marker)
 
     def test_an_empty_deinstall_script_that_the_export_leaves_out_does_not_stop_the_baseline(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

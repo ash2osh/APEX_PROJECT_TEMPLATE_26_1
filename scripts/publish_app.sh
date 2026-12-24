@@ -221,6 +221,12 @@ if [ -z "$sqlcl_connection" ] || [ -z "$expected_user" ]; then
   esac
 fi
 
+# ASHARIF 2026-12-24: production takes committed source only; staging gets a warning. A folder given with
+# --app-source-dir is a copy release run made from a commit.
+if [ "$app_environment" != dev ] && [ -z "$app_source_override" ]; then
+  python3 "$REPO_ROOT/scripts/check_app_committed.py" "$REPO_ROOT" "$app_dir" --env "$app_environment" || exit $?
+fi
+
 acting_as_banner=""
 if [ "$expected_user" != "$parsing_schema" ]; then
   acting_as_banner="Acting as schema $parsing_schema through ALTER SESSION SET CURRENT_SCHEMA; login is $expected_user."

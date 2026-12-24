@@ -44,8 +44,8 @@ class PublishAppCliTests(unittest.TestCase):
             "verify_db_access.sql",
             "normalize_apx.sh",
             "record_export_state.py",
-            "verify_publish_state.py",
-            "validate_app_source.py",
+            "verify_publish_state.py", "automation_status.py",
+            "validate_app_source.py", "check_app_committed.py",
             "deployment_descriptor.py",
             "path_utils.py",
             "stamp_publish_version.py",
@@ -190,7 +190,7 @@ class PublishAppCliTests(unittest.TestCase):
             "normalize_apx.ps1",
             "record_export_state.py",
             "preserve_deployments.py",
-            "verify_publish_state.py",
+            "verify_publish_state.py", "automation_status.py",
             "publish_app.ps1",
             "load_env.ps1",
             "invoke_sqlcl.ps1", "resolve_python.ps1",
@@ -1238,8 +1238,8 @@ class PublishAppCliTests(unittest.TestCase):
                     "verify_db_access.sql",
                     "normalize_apx.ps1",
                     "record_export_state.py",
-                    "verify_publish_state.py",
-                    "validate_app_source.py",
+                    "verify_publish_state.py", "automation_status.py",
+                    "validate_app_source.py", "check_app_committed.py",
                     "deployment_descriptor.py",
                     "path_utils.py",
                     "stamp_publish_version.py",
@@ -1434,6 +1434,60 @@ class PublishAppCliTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
             self.assertIn("Confirmed by --yes and --confirm-target PRODDB_UNIQUE; the interactive prompt was skipped.", output)
             self.assertTrue(sql_log.exists())
+
+    def commit_checkout(self, root: Path) -> Path:
+        """Commit the fixture and change one page afterwards; the page is returned."""
+        page = root / "apps/DEMO/100/pages/p00001.apx"
+        page.parent.mkdir(parents=True, exist_ok=True)
+        page.write_text("page 1 ()\n", encoding="utf-8", newline="\n")
+        identity = ("-c", "user.name=t", "-c", "user.email=t@example.invalid")
+        for arguments in (("init", "-q"), ("add", "apps"), (*identity, "commit", "-q", "-m", "app")):
+            subprocess.run(["git", *arguments], cwd=root, check=True, capture_output=True, stdin=subprocess.DEVNULL)
+        return page
+
+    def test_production_takes_committed_source_only_and_staging_warns(self) -> None:
+        # Seen live 2026-12-24: an edit that was never committed went to production without a word.
+        confirmed = ("--env", "prod", "-y", "--confirm-target", "PRODDB_UNIQUE")
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            runner, sql_log, env = self.make_promotion_fixture(root, "prod")
+            page = self.commit_checkout(root)
+            page.write_text("page 1 (x)\n", encoding="utf-8", newline="\n")
+            result = self.run_promotion(runner, env, root, *confirmed)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("1 file(s) of apps/DEMO/100 are not committed: apps/DEMO/100/pages/p00001.apx",
+                          result.stderr.decode("utf-8", "replace"))
+            self.assertFalse(sql_log.exists(), "nothing may be imported")
+
+            page.write_text("page 1 ()\n", encoding="utf-8", newline="\n")
+            result = self.run_promotion(runner, env, root, *confirmed)
+            self.assertNotIn("not committed", result.stderr.decode("utf-8", "replace"))
+            self.assertTrue(sql_log.exists(), result.stderr.decode("utf-8", "replace"))
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            runner, sql_log, env = self.make_promotion_fixture(root, "staging", lifecycle=False)
+            self.commit_checkout(root).write_text("page 1 (x)\n", encoding="utf-8", newline="\n")
+            result = self.run_promotion(runner, env, root, "--env", "staging", "-y")
+            self.assertIn("WARNING: 1 file(s) of apps/DEMO/100 are not committed", result.stderr.decode("utf-8", "replace"))
+            self.assertTrue(sql_log.exists())
+
+    @unittest.skipUnless(_test_subprocess_safety.working_pwsh(), "PowerShell is not available")
+    def test_powershell_production_takes_committed_source_only(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            runner, sql_log, env = self.make_promotion_fixture(root, "prod")
+            for source in (ROOT / "scripts").glob("*.ps1"):
+                if not (runner.parent / source.name).exists():
+                    shutil.copy2(source, runner.parent / source.name)
+            self.commit_checkout(root).write_text("page 1 (x)\n", encoding="utf-8", newline="\n")
+            result = subprocess.run(
+                [_test_subprocess_safety.working_pwsh(), "-NoProfile", "-File", str(runner.parent / "publish_app.ps1"),
+                 "100", "--env", "prod", "-y", "--confirm-target", "PRODDB_UNIQUE"],
+                cwd=root, env=env, input=b"", capture_output=True, check=False,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("are not committed", (result.stdout + result.stderr).decode("utf-8", "replace"))
+            self.assertFalse(sql_log.exists(), "nothing may be imported")
 
     def test_confirm_target_ignores_letter_case_and_surrounding_blanks(self) -> None:
         # ASHARIF 2026-12-23: the same rule as release run; confirmation echoes the trimmed name
@@ -1658,7 +1712,7 @@ class PublishAppCliTests(unittest.TestCase):
                     scripts.mkdir()
                     for name in (
                         "publish_app.sh", "publish_app.ps1", "load_env.sh", "load_env.ps1",
-                        "sqlcl_safe.sh", "resolve_python.ps1", "validate_app_source.py",
+                        "sqlcl_safe.sh", "resolve_python.ps1", "validate_app_source.py", "check_app_committed.py",
                         "deployment_descriptor.py", "path_utils.py",
                     ):
                         shutil.copy2(ROOT / "scripts" / name, scripts / name)

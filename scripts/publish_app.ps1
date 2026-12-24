@@ -226,6 +226,14 @@ if ([string]::IsNullOrWhiteSpace($sqlclConnection) -or [string]::IsNullOrWhiteSp
   }
 }
 
+# ASHARIF 2026-12-24: production takes committed source only; staging gets a warning.
+if ($appEnvironment -ne "dev") {
+  $committedPython = Resolve-TeamPython
+  if ($null -eq $committedPython) { throw "publish error: Python 3.10 or newer is required to check the application source" }
+  & $committedPython.Path @($committedPython.Prefix) (Join-Path $PSScriptRoot "check_app_committed.py") $repoRoot $appDir --env $appEnvironment
+  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
+
 $actingAsBanner = ""
 if ($expectedUser -cne $parsingSchema) {
   $actingAsBanner = "Acting as schema $parsingSchema through ALTER SESSION SET CURRENT_SCHEMA; login is $expectedUser."

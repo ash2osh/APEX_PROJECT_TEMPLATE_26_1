@@ -141,7 +141,9 @@ terminal; piped or redirected input is refused and nothing is imported. `-y` / `
 question on staging. On production, `-y` alone is refused before any SQLcl session starts;
 `-y --confirm-target <db_unique_name>` imports only when that name equals the `db_unique_name` read
 from the database before the import. `--confirm-target` alone replaces the question the same way.
-A mismatch imports nothing. `--manual` takes neither flag, and `publish --force` is unchanged.
+A mismatch imports nothing. Production takes committed app source only, so what was deployed can always be found in Git:
+uncommitted or untracked files in the app folder are refused before anything connects. Staging and
+`--manual` print a warning instead. `--manual` takes neither flag, and `publish --force` is unchanged.
 `publish` keeps no run report, so the printed `Confirmed by ...` line is its only record; a
 rollout that runs an app deployment records the confirmation in its own report.
 
@@ -151,6 +153,7 @@ rollout that runs an app deployment records the confirmation in its own report.
 | `--confirm-target '<name>' does not match the observed db_unique_name '<observed>'; nothing imported` | The name differs from the database. Nothing was imported. |
 | `piped or redirected answers are not accepted` | The question got its answer from a pipe or file. Run the command in a terminal, or pass `--yes`. |
 | `--confirm-target applies only to --env staging or prod` | Used on DEV. |
+| `file(s) of apps/... are not committed` | On production: nothing ran; commit or stash the files it names, then deploy again. On staging it is a warning. |
 | `--yes and --confirm-target do not apply to --manual` | `deploy --manual` connects to nothing and asks nothing. |
 
 ## Other refusals
@@ -240,6 +243,7 @@ commit. Publish prints these steps when it stops here.
 | `post-import APEX export failed` | The verification export failed. |
 | `APEXlang source file set does not match the post-import re-export` | APEX wrote a different set of files than you committed. The one exception is an empty `supporting-objects/deinstall-script.sql`, which SQLcl's starter application (`apex generate`) ships and APEX leaves out of an export: it is accepted as missing, and any content in it is not. |
 | `APEXlang source bytes do not match the post-import re-export` | APEX normalized something you wrote by hand, or (when the message goes on to name another live publish tag) a teammate's import replaced yours. After exporting, commit APEX's form, or merge their change. |
+| `NOTICE: automation ... is ... on the target` | Not an error. The automation's schedule status differs from your source, because publish and deploy keep the status the target had before the import. Everything else matched. Change it in Builder, or in the source, if it is not what you want. |
 | `is not visible in the post-import state` | The app is missing after import. |
 | `changed while its post-import source was being verified` | Someone edited or imported during the verification. |
 | `same database second` / `later than the database-time observation` | The revision is ambiguous; export and retry. |

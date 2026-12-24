@@ -1348,9 +1348,9 @@ class TeamCliTests(unittest.TestCase):
             "verify_db_access.sql",
             "normalize_apx.sh",
             "record_export_state.py",
-            "verify_publish_state.py",
+            "verify_publish_state.py", "automation_status.py",
             "stamp_publish_version.py",
-            "validate_app_source.py",
+            "validate_app_source.py", "check_app_committed.py",
             "deployment_descriptor.py",
             "path_utils.py",
         ):
@@ -1458,6 +1458,18 @@ class TeamCliTests(unittest.TestCase):
             self.assertIn("verify_publish_state.py", result.stdout)
             self.assertIn("APEX_PUBLISH_SOURCE_VERIFIED:100", result.stdout)
             self.assertFalse(sql_log.exists(), "manual mode must not invoke SQLcl")
+
+    def test_manual_deploy_warns_about_source_that_is_not_committed(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            script, sql_log = self.make_deploy_checkout(Path(temporary))
+            subprocess.run(["git", "init", "-q"], cwd=script.parents[1], check=True, capture_output=True,
+                           stdin=subprocess.DEVNULL)
+
+            result = self.run_deploy(script, sql_log, "--manual")
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("DBA runbook", result.stdout)
+            self.assertIn("of apps/DEMO/100 are not committed", result.stderr)
 
     def test_manual_deploy_runbook_removes_both_of_its_temporary_directories(self) -> None:
         # Step 2 sets an EXIT trap for SQLcl's directory; step 5 makes a second one for the

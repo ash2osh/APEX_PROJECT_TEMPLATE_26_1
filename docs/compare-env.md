@@ -68,7 +68,8 @@ a feature-release preflight.
 Each record is matched by its section key and then compared field by field.
 Reports classify records as `missing on target`, `different`, or `only on
 target`. A `different` item includes the field names that changed in JSON and
-text/Markdown output. An identical record appears under `identical`.
+text/Markdown output. Identical records are counted per section in text and
+Markdown output; JSON lists each one under `identical`.
 
 ## ORDS dictionary coverage
 
