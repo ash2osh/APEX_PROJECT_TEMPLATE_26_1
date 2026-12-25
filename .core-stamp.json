@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "coreCommit": "e42d7df16584deaa3b01ddb647ae210ec04313ff",
+  "coreCommit": "11672e2069aa361f97722e830fe0bb65f0ddc319",
   "files": [
     {
       "path": "scripts/automation_status.py",
@@ -609,7 +609,7 @@
     },
     {
       "path": "tests/test_compare_schema.py",
-      "sha256": "ac5d7a962080b32c0fe88c1370079d5a7e03e15b9cd03bdce3d11500bd5e4aed",
+      "sha256": "6637be386d8bb8fb5f0417475c0c75da210be4e6cc89a88486f1feed0e75a11c",
       "executable": false
     },
     {
