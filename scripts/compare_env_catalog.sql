@@ -103,11 +103,14 @@ DECLARE
   END;
 
   PROCEDURE fingerprint(p_text CLOB, p_line_count OUT PLS_INTEGER, p_hash_sum OUT NUMBER) IS
+    c_chunk_units CONSTANT PLS_INTEGER := 1000;
     position_value PLS_INTEGER := 1;
     text_length PLS_INTEGER := DBMS_LOB.GETLENGTH(p_text);
     next_line PLS_INTEGER;
     line_length PLS_INTEGER;
-    current_line VARCHAR2(32767);
+    chunk_offset PLS_INTEGER;
+    chunk_value VARCHAR2(4000);
+    consumed_units PLS_INTEGER;
     line_hash NUMBER;
     hash_state NUMBER := 0;
   BEGIN
@@ -120,23 +123,22 @@ DECLARE
       ELSE
         line_length := next_line - position_value;
       END IF;
-      IF line_length > 32767 THEN
-        RAISE_APPLICATION_ERROR(-20998, 'compare-env source line exceeds the hash input limit');
-      END IF;
-      IF line_length > 0 THEN
-        current_line := DBMS_LOB.SUBSTR(p_text, line_length, position_value);
-      ELSE
-        current_line := NULL;
-      END IF;
       p_line_count := p_line_count + 1;
       IF p_line_count > 1 THEN
         SELECT ORA_HASH(TO_CHAR(p_line_count, 'FM9999999990'), 4294967295, hash_state)
           INTO line_hash FROM dual;
         hash_state := line_hash;
-        IF line_length > 0 THEN
-          SELECT ORA_HASH(current_line, 4294967295, hash_state) INTO line_hash FROM dual;
+        chunk_offset := 0;
+        WHILE chunk_offset < line_length LOOP
+          chunk_value := DBMS_LOB.SUBSTR(p_text, LEAST(c_chunk_units, line_length - chunk_offset), position_value + chunk_offset);
+          consumed_units := LENGTH2(chunk_value);
+          IF consumed_units IS NULL OR consumed_units = 0 THEN
+            RAISE_APPLICATION_ERROR(-20998, 'compare-env source line chunk was not consumed completely');
+          END IF;
+          SELECT ORA_HASH(chunk_value, 4294967295, hash_state) INTO line_hash FROM dual;
           hash_state := line_hash;
-        END IF;
+          chunk_offset := chunk_offset + consumed_units;
+        END LOOP;
       END IF;
       EXIT WHEN next_line = 0;
       position_value := next_line + 1;
@@ -151,13 +153,13 @@ DECLARE
     p_source_length OUT NUMBER,
     p_source_complete OUT BOOLEAN
   ) IS
-    c_chunk_units CONSTANT PLS_INTEGER := 8000;
+    c_chunk_units CONSTANT PLS_INTEGER := 1000;
     text_length NUMBER;
     offset_value NUMBER := 1;
     consumed_units PLS_INTEGER;
     consumed_bytes PLS_INTEGER;
     newline_count NUMBER := 0;
-    chunk_value VARCHAR2(32767);
+    chunk_value VARCHAR2(4000);
     line_hash NUMBER;
     hash_state NUMBER := 0;
     final_character VARCHAR2(4);
@@ -183,7 +185,7 @@ DECLARE
       consumed_bytes := LENGTHB(chunk_value);
       IF consumed_units IS NULL OR consumed_units = 0
          OR consumed_units > c_chunk_units OR consumed_bytes IS NULL
-         OR consumed_bytes = 0 OR consumed_bytes > 32767 THEN
+         OR consumed_bytes = 0 OR consumed_bytes > 4000 THEN
         RAISE_APPLICATION_ERROR(-20998, 'ORDS handler source chunk was not consumed completely');
       END IF;
       newline_count := newline_count + LENGTH2(chunk_value)

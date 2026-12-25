@@ -17,8 +17,12 @@ from pathlib import Path
 # The documented command must not leave local import caches behind.
 sys.dont_write_bytecode = True
 
-from graphify_apexlang_extractor import parse_apexlang
-from setup_graphify_apx import graphify_console_interpreter
+try:
+    from scripts.graphify_apexlang_extractor import parse_apexlang
+    from scripts.setup_graphify_apx import graphify_console_interpreter
+except ImportError:
+    from graphify_apexlang_extractor import parse_apexlang
+    from setup_graphify_apx import graphify_console_interpreter
 
 
 ROOT = Path(__file__).resolve().parents[1]

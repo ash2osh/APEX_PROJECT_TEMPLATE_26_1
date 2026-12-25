@@ -96,7 +96,7 @@ commands keep their owner-login checks ([docs/login-acts-as-schema.md](docs/logi
   [docs/publish-rules.md](docs/publish-rules.md).
 - **Release bundles (`releases/<slug>/`):** One folder per release with
   `release.json`, `01-ddl/`, `02-code/`, `03-ords/` and `04-verify/`.
-  `scripts/team.sh release new|collect|check|run|status|adopt|order` creates, fills,
+  `scripts/team.sh release list|new|collect|check|run|status|adopt|order` creates, fills,
   previews, applies and orders them; the read-only `check` comes before any apply.
   `release` commands have **zero interactive `[y/N]` prompts**. `run` backs up,
   applies in phase order, verifies and records `state/<env>.json` (commit it); production needs a matching staging record

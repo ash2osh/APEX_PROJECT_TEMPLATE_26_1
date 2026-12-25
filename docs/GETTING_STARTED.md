@@ -60,6 +60,7 @@ Check each row. The command in the last column prints the version.
 | **Git** | any recent | `git --version` |
 | **Python** | 3.10 or newer | `python3 --version` (Windows: `py -3 --version`) |
 | **Bash** | 4.4 or newer | `bash --version` |
+| **Perl** | any recent (required by POSIX `normalize_apx.sh` / `export`; included in Git for Windows and macOS) | `perl --version` |
 
 Notes:
 

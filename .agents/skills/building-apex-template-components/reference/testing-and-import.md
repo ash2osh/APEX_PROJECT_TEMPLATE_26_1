@@ -13,7 +13,7 @@ git worktree add --detach /tmp/export-wt HEAD
 git -C /tmp/export-wt status --short | grep -v '^ M'      # the new plug-in folder and the scratch page
 ```
 
-3. Copy only the new files (`shared-components/plugins/template-component/<name>/`, the scratch page for reading) into your tree. Read the region block: that is the syntax to follow. Keep `apex-team-export.json` of that export as the new publish baseline (see section 4). Remove the worktree (`git worktree remove --force`, `git worktree prune`). Delete the scratch page later: it disappears with the next import that does not contain it.
+3. Copy only the new files (`shared-components/plugins/template-component/<name>/`, the scratch page for reading) into your tree. Read the region block: that is the syntax to follow. Keep `apex-team-export.json` of that export as the new publish baseline (see section 3). Remove the worktree (`git worktree remove --force`, `git worktree prune`). Delete the scratch page later: it disappears with the next import that does not contain it.
 
 ## 2. Validate offline before any import
 
@@ -44,7 +44,7 @@ Follow the project's publish workflow (shared DEV: tell the team first). Facts t
 
 - The import replaces the whole app; objects that exist only in the database (the Builder skeleton, the scratch page) are removed.
 - It ends every signed-in session (the owner has to log in again) and disables the app's automations: use the project's wrapper that restores them.
-- Page-catalogue and grant tables used by the app's own menu are data, not app source: apply their migration before the import.
+- Page-catalogue and grant tables used by the app's own menu are data, not app source: apply their release bundle before the import.
 - The post-import byte comparison can report formatting differences (comments dropped, defaults elided); that is cosmetic, check the diff, do not force.
 
 ## 4. Verify in Chrome (with the project's `chrome-devtools-mcp` skill)

@@ -251,6 +251,9 @@ class TemplateManifestTests(unittest.TestCase):
         self.assertIn(".agents/rules/project.md", agents)
         self.assertIn("docs/release-workflow.md", agents)
 
+    def test_self_improve_is_template_only(self) -> None:
+        self.assertEqual(self.classify("self_improve.md"), ["templateOnly"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -962,6 +962,13 @@ class MalformedTemplateManifestTests(unittest.TestCase):
         self.assertIn("[FAIL] template_release:", result.stdout)
         self.assertIn("Readiness exit code: 2", result.stdout)
 
+    def test_graphify_verify_passes_dont_write_bytecode_flag(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        text = (root / "scripts" / "verify_local.py").read_text(encoding="utf-8")
+        self.assertIn('[sys.executable, "-B", str(setup_script), "--verify"]', text)
+        setup_text = (root / "scripts" / "setup_graphify_apx.py").read_text(encoding="utf-8")
+        self.assertIn("sys.dont_write_bytecode = True", setup_text)
+
 
 if __name__ == "__main__":
     unittest.main()

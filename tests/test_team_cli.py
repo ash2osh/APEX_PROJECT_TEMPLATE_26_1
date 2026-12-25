@@ -1950,6 +1950,13 @@ class NativeArgumentPassingTests(unittest.TestCase):
                 self.assertIn(self.REFUSAL, result.stderr, output)
                 self.assertIn("to Python intact", result.stderr, output)
 
+    def test_deploy_manual_runbook_creates_verify_parent_dir(self) -> None:
+        text = (ROOT / "scripts" / "deploy.sh").read_text(encoding="utf-8")
+        cd_at = text.index('cd "$verify_dir"')
+        mkdir_at = text.index('mkdir -p %q', cd_at)
+        export_at = text.index('export_apps.sql', cd_at)
+        self.assertLess(mkdir_at, export_at)
+
 
 if __name__ == "__main__":
     unittest.main()

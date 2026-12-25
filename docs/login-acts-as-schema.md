@@ -85,7 +85,8 @@ when the login has the needed privileges and the live checks pass.
 | --- | --- |
 | `release check` / `release run` | Runs preflight or release steps after verifying login identity and issuing `ALTER SESSION SET CURRENT_SCHEMA = <SCHEMA>` when login differs from the target schema. |
 | `export` | Runs the APEX application export using the selected parsing-schema profile and its identity checks. |
-| `publish` | Runs the APEX import after its identity and drift checks. The banner identifies the login and schema; staging and production still require the `[y/N]` confirmation. |
+| `publish` | Runs the DEV APEX import after its identity and drift checks. The banner identifies the login and schema. |
+| `deploy` | Runs the staging or production APEX promotion after its identity and lifecycle checks. The banner identifies the login and schema; direct imports still require the `[y/N]` confirmation unless `--yes` / `--confirm-target` is authorized. |
 | `compare-env` | Runs a read-only environment comparison when catalog visibility is validated for the selected profiles. |
 | `backup-db` | Runs the table and code mirror scopes when their access checks pass. If the optional ORDS profile is configured, that scope still requires its login to equal the REST schema owner. |
 | `dev-test` | Refuses because fixture execution requires `SESSION_USER` to equal the selected schema (`session_user APP_LOGIN does not match selected schema APP_STAGE; first-release execution requires session_user=selected_schema`). Use a connection that logs in as the selected schema owner; see [dev-test.md](dev-test.md#limits-and-safe-use). |

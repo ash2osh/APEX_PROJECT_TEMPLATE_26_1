@@ -471,7 +471,7 @@ def build_report(
         else:
             try:
                 res = subprocess.run(
-                    [sys.executable, str(setup_script), "--verify"],
+                    [sys.executable, "-B", str(setup_script), "--verify"],
                     cwd=repo_root,
                     capture_output=True,
                     text=True,

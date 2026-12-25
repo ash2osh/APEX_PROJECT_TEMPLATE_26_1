@@ -503,6 +503,11 @@ if [ "$sqlcl_status" -ne 0 ]; then
   fi
   import_running=false
   cat "$sqlcl_output" >&2
+  if grep -Eq '^[[:space:]]*Import successful\.[[:space:]]*$' "$sqlcl_output"; then
+    restore_unstamped=false
+    import_unverified=true
+    fail "SQLcl exited with status $sqlcl_status after reporting import success; post-import verification failed and automations were not restored"
+  fi
   fail "SQLcl application import failed; see the client output above"
 fi
 import_running=false
