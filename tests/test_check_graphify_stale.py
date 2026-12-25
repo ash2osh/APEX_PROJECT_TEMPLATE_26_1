@@ -49,6 +49,14 @@ class StaleGraphSourceTests(unittest.TestCase):
         status, output = self.run_check(["apps/DEMO/102/pages/page.apx", "docs/notes.md", "/elsewhere/x.apx"])
         self.assertEqual(0, status, output)
 
+    def test_module_invocation_works(self):
+        import subprocess
+        proc = subprocess.run(
+            [sys.executable, "-m", "scripts.check_graphify_apx", "--help"],
+            cwd=ROOT, capture_output=True, text=True, encoding="utf-8", check=False,
+        )
+        self.assertEqual(0, proc.returncode, proc.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

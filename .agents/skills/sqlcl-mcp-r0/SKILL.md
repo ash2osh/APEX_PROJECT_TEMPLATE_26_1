@@ -69,14 +69,14 @@ Stop on an unexpected connection, schema, path, branch, remote, HTTP response, s
 
 ## Self-improvement loop
 
-Read the project’s [`AGENTS.md`](../../../AGENTS.md), [`self_improve.md`](../../../self_improve.md), [shared safety rules](../../../.agents/rules/agent-safety.md), and relevant application context before non-trivial SQLcl work. These instructions supplement, but never override, user, system, or project rules.
+Read the project’s [`AGENTS.md`](../../../AGENTS.md), [`AGENTS.project.md`](../../../AGENTS.project.md), [shared safety rules](../../../.agents/rules/agent-safety.md), and relevant application context before non-trivial SQLcl work. These instructions supplement, but never override, user, system, or project rules.
 
 When a correction, failed deployment, wrong connection, hidden script action, compiler error, or repeated workflow failure reveals a durable risk:
 
 1. Stop the unsafe operation and stabilize the immediate task.
 2. Trace the evidence to the actual connection, file, parser, database object, command, or deployment step.
 3. Fix the immediate behavior and add the narrowest verification that prevents recurrence.
-4. Record only reusable, repository-specific knowledge in `self_improve.md` using **Trigger**, **Evidence**, **Preferred behavior**, and **Verification**.
+4. Record only reusable, repository-specific knowledge in project-owned `AGENTS.project.md` or `app_context/` (template maintainers record template-development lessons in `self_improve.md`) using **Trigger**, **Evidence**, **Preferred behavior**, and **Verification**.
 5. Update this skill or a reference only when the lesson changes agent procedure; show the proposed patch and validate it before committing.
 6. Merge overlapping lessons and remove stale guidance when the workflow changes.
 

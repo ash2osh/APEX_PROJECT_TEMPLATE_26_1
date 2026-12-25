@@ -94,8 +94,9 @@ Agents also load a conversation style at the start of each conversation: set `AG
 | `safeguarding-apexlang-text-messages` | Localizing or repairing `textMessages` without breaking substitutions or tokens. |
 | `sqlcl-mcp-r0` | An assistant operates SQLcl through MCP at restriction level 0. |
 | `sqlcl-script-path-debugging` | Nested SQLcl scripts load the wrong file, or relative `SPOOL` and include paths misbehave. |
-| Chrome DevTools MCP | Inspecting or driving your running web app through the selected Chrome MCP or authorized daemon fallback. |
-| Firefox DevTools MCP | Inspecting or driving your running web app through the selected Firefox MCP. |
+| `chrome-devtools-mcp` | Inspecting or driving your running web app through the selected Chrome MCP or authorized daemon fallback. |
+| `firefox-devtools-mcp` | Inspecting or driving your running web app through the selected Firefox MCP. |
+| `playwright-browser-testing` | Running repeatable, isolated multi-user DEV acceptance checks in headless Chrome with Playwright. |
 | `install-uc-apx` | Installing or verifying the optional `uc-apx` command-line tool when `INSTALL_UC_APX=true`. |
 
 **Optional workflow packs:** choose Superpowers, Matt Pocock's skills, both, or
@@ -377,7 +378,7 @@ releases/2026-11-24-order-fixes/
    requires `--confirm-target` matching live `DB_UNIQUE_NAME` with **zero stdin
    prompts**, backs up existing touched objects into `scratch/backups/`,
    applies `01-ddl/` -> `02-code/` -> `03-ords/` in phase order (1 apply session
-   for single-schema bundles, after a read-only baseline session; consecutive same-schema batches for multi-schema),
+   for single-schema bundles, after a read-only baseline session; consecutive same-schema batches for multi-schema, keeping one SQLcl session open per login across schema switches unless `SQLCL_PERSISTENT_SESSIONS=0` or on Windows; see [sqlcl-sessions.md](docs/sqlcl-sessions.md)),
    checks before/after invalid objects (failing only on *new* invalids), runs
    `04-verify/`, deploys listed `apps` via `scripts/deploy.sh --yes --confirm-target`,
    writes a markdown report to `scratch/release-reports/`, and locks `release.json`
@@ -633,9 +634,12 @@ unknown. Version and compatibility do not prove feature privileges or availabili
 | `scripts/team.sh release list [--format text\|json]` | List open, closed and locked `deployed` release bundles offline, with their features and environments. |
 | `scripts/team.sh release new <slug> --feature "<text>" --environments <list> --developer-chose-new` | Create a new `draft` release bundle under `releases/<slug>/`, only when the developer chose a new folder. |
 | `scripts/team.sh release collect <bundle> --from <env> --schema <SCHEMA> --object <TYPE:NAME> --mode <new\|replace\|patch> [--target-env <env>] [--file <relpath>]` | Export live stored code/view/trigger source into `02-code/`, strip `PLSQL_CODE_TYPE = INTERPRETED`, capture `baseSha256` on `patch`, and register in `release.json`. |
-| `scripts/team.sh release check <bundle> --env <dev\|staging\|prod> [--format text\|json] [--allow-existing]` | Read-only preflight: validates `release.json`, checks live target identity, verifies `new` non-existence and `patch` `baseSha256`, prints the execution plan. |
-| `scripts/team.sh release run <bundle> --env <dev\|staging\|prod> --confirm-target <db_unique_name> [--allow-existing] [--skip-backup] [--report <path>]` | Zero-prompt 6-step execution: backups (`scratch/backups/`), apply `01-ddl/` -> `02-code/` -> `03-ords/`, invalid-object delta check, `04-verify/`, optional APEX `apps` deploy, markdown report (`scratch/release-reports/`), and prod lock + tag. |
-| `scripts/team.sh query --env <dev\|staging\|prod> --connection <tables\|code\|apex\|ords> [--schema NAME] [--file PATH \| SQL]` | Run one conservative, bounded SELECT in a read-only SQLcl transaction; see [read-only ad-hoc queries](#read-only-ad-hoc-queries). |
+| `scripts/team.sh release check <bundle> --env <dev\|staging\|prod> [--format text\|json] [--allow-existing] [--full] [--resume]` | Read-only preflight: validates `release.json`, checks live target identity, verifies `new` non-existence and `patch` `baseSha256`, prints the execution plan. |
+| `scripts/team.sh release run <bundle> --env <dev\|staging\|prod> --confirm-target <db_unique_name> [--allow-existing] [--allow-unbacked-ords] [--full] [--no-staging-proof] [--resume] [--skip-backup] [--report <path>]` | Zero-prompt 6-step execution: backups (`scratch/backups/`), apply `01-ddl/` -> `02-code/` -> `03-ords/`, invalid-object delta check, `04-verify/`, optional APEX `apps` deploy, markdown report (`scratch/release-reports/`), and prod lock + tag. |
+| `scripts/team.sh release status <bundle> [--live --env <dev\|staging\|prod>] [--format text\|json]` | Show recorded per-environment state for a release bundle (and optional live drift check). |
+| `scripts/team.sh release adopt <bundle> --env <dev\|staging> [--report <path>] [--commit <sha>] [--dry-run]` | Record already-applied release steps after proving live source (and `--report` for DDL/ORDS steps). |
+| `scripts/team.sh release order [--write] [--format text\|json]` | Check or print cross-bundle deployment order across release folders. |
+| `scripts/team.sh query --env <dev\|staging\|prod> --connection <tables\|code\|apex\|ords\|migration> [--schema NAME] [--file PATH \| SQL]` | Run one conservative, bounded SELECT in a read-only SQLcl transaction; see [read-only ad-hoc queries](#read-only-ad-hoc-queries). |
 | `scripts/team.sh compare-schema --env <env> --object <name>` | Compare selected live schema objects read-only. |
 | `scripts/team.sh compare-env --from <env> --to <env> [--section <name>] [--format text\|json\|markdown]` | Compare complete, paged environment catalogs by object name. |
 | `scripts/team.sh backup-db` | Refresh local table and code metadata mirrors (and ORDS, when configured). |

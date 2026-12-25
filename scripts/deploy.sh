@@ -167,6 +167,7 @@ if [ "$manual" = true ]; then
   printf '   verify_dir=$(mktemp -d "${TMPDIR:-/tmp}/apex-manual-verify.XXXXXX")\n'
   printf '%s\n' '   trap '\''if [ "$deployment_verified" = true ]; then rm -rf -- "$sqlcl_dir" "$verify_dir"; else echo "Retained recovery: $sqlcl_dir $verify_dir" >&2; fi'\'' EXIT'
   printf '   cd "$verify_dir"\n'
+  printf '   mkdir -p %q\n' "$verify_parent"
   printf '   sql -S -noupdates -name %q %q %q %q %q %q\n' \
     "$sqlcl_connection" "@$runbook_root/scripts/export_apps.sql" \
     "$parsing_schema" "$app_id" "$target_environment" "$expected_user"

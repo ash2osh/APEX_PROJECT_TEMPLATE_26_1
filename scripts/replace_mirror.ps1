@@ -261,13 +261,17 @@ function Move-StaleMirrorLock([string]$LockPath, [string]$Snapshot) {
   return $false
 }
 
+function Get-UtcUnixEpoch {
+  return [long][Math]::Floor(([DateTime]::UtcNow - [DateTime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)).TotalSeconds)
+}
+
 function Enter-MirrorLock([string]$LockPath, [string]$CanonicalRelative) {
   foreach ($attempt in 1, 2) {
     try {
       # FileShare::Read, so a Bash run can still read a live lock's metadata.
       $stream = [System.IO.File]::Open($LockPath, [System.IO.FileMode]::CreateNew,
         [System.IO.FileAccess]::Write, [System.IO.FileShare]::Read)
-      $epoch = [int][double]::Parse((Get-Date -UFormat %s))
+      $epoch = Get-UtcUnixEpoch
       $payload = [System.Text.Encoding]::UTF8.GetBytes(
         "version=1`nimpl=ps1`npid=$PID`nepoch=$epoch`n")
       $stream.Write($payload, 0, $payload.Length)
@@ -296,7 +300,7 @@ function Enter-MirrorLock([string]$LockPath, [string]$CanonicalRelative) {
           (Get-Process -Id ([int]$holderPidValue) -ErrorAction SilentlyContinue)) {
         throw "another mirror replacement is already running for $CanonicalRelative (pid $holderPid)"
       }
-      $age = [long][double]::Parse((Get-Date -UFormat %s)) - $holderEpochValue
+      $age = (Get-UtcUnixEpoch) - $holderEpochValue
       if ($age -gt $mirrorLockStaleSeconds) {
         [Console]::Error.WriteLine("WARNING: " + "breaking stale mirror lock for $CanonicalRelative (impl=$holderImpl pid=$holderPid age=${age}s)")
         if (-not (Move-StaleMirrorLock -LockPath $LockPath -Snapshot $snapshot)) {

@@ -43,7 +43,6 @@
     "docs/windows-verification.md",
     "pyproject.toml",
     "scripts/**",
-    "self_improve.md",
     "template-manifest.json",
     "tests/**",
     "tools/chrome_devtools_client.py",
@@ -67,6 +66,7 @@
   "templateOnly": [
     ".core-stamp.json",
     "docs/apex-26.1-qualification.md",
-    "docs/superpowers/**"
+    "docs/superpowers/**",
+    "self_improve.md"
   ]
 }

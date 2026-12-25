@@ -1754,6 +1754,13 @@ class PublishAppCliTests(unittest.TestCase):
                     self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
                     self.assertIn(expected_error, result.stderr + result.stdout)
 
+    def test_publish_wrappers_check_import_successful_on_nonzero_exit(self) -> None:
+        scripts = Path(__file__).resolve().parents[1] / "scripts"
+        sh = (scripts / "publish_app.sh").read_text(encoding="utf-8")
+        ps1 = (scripts / "publish_app.ps1").read_text(encoding="utf-8-sig")
+        self.assertIn("SQLcl exited with status $sqlcl_status after reporting import success", sh)
+        self.assertIn("SQLcl exited with code $sqlclExit after reporting import success", ps1)
+
 
 if __name__ == "__main__":
     unittest.main()

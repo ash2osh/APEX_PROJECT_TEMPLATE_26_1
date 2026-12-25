@@ -472,7 +472,14 @@ try {
   $importRunning = $false
   $sqlclOutput = [System.IO.File]::ReadAllText($transcriptFile)
   if (-not [string]::IsNullOrEmpty($sqlclOutput)) { Write-Output $sqlclOutput }
-  if ($sqlclExit -ne 0) { throw "SQLcl application import failed with exit code $sqlclExit" }
+  if ($sqlclExit -ne 0) {
+    if ([regex]::IsMatch($sqlclOutput, '(?m)^\s*Import successful\.\s*$')) {
+      $restoreUnstamped = $false
+      $importUnverified = $true
+      throw "SQLcl exited with code $sqlclExit after reporting import success; post-import verification failed and automations were not restored"
+    }
+    throw "SQLcl application import failed with exit code $sqlclExit"
+  }
   if ([regex]::IsMatch($sqlclOutput, '(?i)\b(?:(?:SP2|TNS|ORA|PLS|SQL)-[0-9]{4,5}|SQLcl Error):')) {
     # ASHARIF 2026-12-23: with both success lines the import is committed, so the stamp stays and the cleanup says it is live.
     if ([regex]::IsMatch($sqlclOutput, "(?m)^\s*APEX_IMPORT_VERIFIED:$AppId\s*$") -and

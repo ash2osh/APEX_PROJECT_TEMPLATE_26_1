@@ -627,7 +627,7 @@ class EnvironmentComparisonTests(unittest.TestCase):
 
         self.assertIn("TO_CHAR(P_LINE_COUNT", view_fingerprint)
         self.assertIn("TO_CHAR(SOURCE_LINE", source_fingerprint)
-        self.assertIn("ORA_HASH(CURRENT_LINE, 4294967295, HASH_STATE)", view_fingerprint)
+        self.assertIn("ORA_HASH(CHUNK_VALUE, 4294967295, HASH_STATE)", view_fingerprint)
         self.assertIn("ORA_HASH(SOURCE_TEXT, 4294967295, HASH_STATE)", source_fingerprint)
         self.assertIn("IF P_LINE_COUNT > 1", view_fingerprint)
         self.assertIn("IF SOURCE_LINE > 1", source_fingerprint)
@@ -1387,6 +1387,13 @@ class EnvironmentComparisonCliTests(unittest.TestCase):
         self.assertEqual(2, report["exit_code"])
         self.assertTrue(any("fake catalog capture failure" in item["message"] for item in report["blockers"]))
         self.assertEqual("", stderr.getvalue())
+
+    def test_compare_env_catalog_chunks_fingerprint_and_hash_text_clob_for_standard_varchar2(self) -> None:
+        sql = (Path(__file__).resolve().parents[1] / "scripts" / "compare_env_catalog.sql").read_text(encoding="utf-8")
+        self.assertEqual(sql.count("c_chunk_units CONSTANT PLS_INTEGER := 1000;"), 2)
+        self.assertIn("chunk_value VARCHAR2(4000);", sql)
+        self.assertNotIn("current_line VARCHAR2(32767);", sql)
+        self.assertNotIn("consumed_bytes > 32767", sql)
 
 
 if __name__ == "__main__":

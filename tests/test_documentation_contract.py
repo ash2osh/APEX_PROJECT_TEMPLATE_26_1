@@ -512,6 +512,29 @@ class GuideContractTests(unittest.TestCase):
         self.assertIn("Imports to shared DEV only", readme)
         self.assertIn("`scripts/team.sh publish` targets DEV only", getting_started)
 
+    def test_env_example_and_release_docs_match_26_1_contracts(self) -> None:
+        from scripts.local_config import ALLOWED_KEYS
+
+        example = (ROOT / ".env.example").read_text(encoding="utf-8")
+        documented = set(re.findall(r"(?m)^#?\s*([A-Z][A-Z0-9_]+)=", example))
+        # APEX_WORKSPACE_USERNAME is accepted by the shared loader for 26.2 parity and unused in 26.1.
+        self.assertEqual(sorted(ALLOWED_KEYS - documented - {"APEX_WORKSPACE_USERNAME"}), [])
+
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        for subcommand in ("list", "new", "collect", "check", "run", "status", "adopt", "order"):
+            self.assertIn(f"scripts/team.sh release {subcommand}", readme)
+        for flag in ("--full", "--resume", "--allow-unbacked-ords", "--no-staging-proof"):
+            self.assertIn(flag, readme)
+        self.assertIn("<tables\\|code\\|apex\\|ords\\|migration>", readme)
+        skills = sorted(p.name for p in (ROOT / ".agents" / "skills").iterdir() if p.is_dir())
+        self.assertIn(f"{len(skills)} APEX, database, browser and initialization skills", (ROOT / "docs" / "workflow-skills.md").read_text(encoding="utf-8"))
+
+        acts_as = (ROOT / "docs" / "login-acts-as-schema.md").read_text(encoding="utf-8")
+        self.assertIn("| `deploy` |", acts_as)
+        publish_row = next(line for line in acts_as.splitlines() if line.startswith("| `publish` |"))
+        self.assertNotIn("staging", publish_row)
+        self.assertNotIn("production", publish_row)
+
 
 if __name__ == "__main__":
     unittest.main()

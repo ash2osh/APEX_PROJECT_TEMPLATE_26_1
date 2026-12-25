@@ -13,7 +13,7 @@ from pathlib import Path
 
 from automation_status import StatusDifference, schedule_status_difference
 from record_export_state import AppState, marker_payload, read_state
-from stamp_publish_version import PUBLISH_TAG, VERSION_LINE, parse_version
+from stamp_publish_version import PUBLISH_TAG, extract_version_raw, parse_version
 from validate_app_source import validate_app_source
 
 
@@ -42,8 +42,8 @@ def source_files(root: Path) -> dict[Path, Path]:
 def publish_tag(application: Path) -> str | None:
     """The DEV publish tag in an application.apx version line, if it has one."""
     try:
-        match = VERSION_LINE.search(application.read_text(encoding="utf-8"))
-        tag = PUBLISH_TAG.search(parse_version(match.group(1))) if match else None
+        raw_version = extract_version_raw(application.read_text(encoding="utf-8"))
+        tag = PUBLISH_TAG.search(parse_version(raw_version)) if raw_version is not None else None
     except (OSError, UnicodeError, ValueError):
         return None
     return tag.group(0).strip() if tag else None
