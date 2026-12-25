@@ -116,6 +116,8 @@ Commands:
   skills status [--format text|json]          Inspect repository workflow packs offline
   verify-local [--format text|json] [--live]
                                               Check .env, template lock, apps and descriptors offline (no database)
+  clean-project [--apply]                     List what a new project inherited from the template but does not need;
+                                              with --apply, remove it (staged, not committed)
   template-status [--format text|json] [--upstream --ref <ref>]
                                               Inspect local template drift; fetch upstream only when requested
   targets [--format text|json]                Show the schema, connection and login each operation uses (offline; no database)
@@ -123,7 +125,7 @@ Commands:
                                               Report, check, disable or undo a restored staging copy's jobs,
                                               APEX automations and network grants (DBA alias)
 Options:
-  --schema <NAME>                             Run one configured schema (except upgrade-template, verify-local, template-status, targets, release, dev-test, skills, mcp and staging-neutralize)
+  --schema <NAME>                             Run one configured schema (except upgrade-template, verify-local, template-status, clean-project, targets, release, dev-test, skills, mcp and staging-neutralize)
   --help                                      Show this help
 Environment:
   <ENV>_DBA_SQLCL_CONNECTION                   Read-only compare-env connection
@@ -288,7 +290,7 @@ if ($Command -in @("--help", "-h")) {
 
 # --schema NAME is the one selection channel: strip it and set PROJECT_SCHEMA so
 # every child script's loader narrows to that schema.
-if ($Command -notin @("upgrade-template", "verify-local", "template-status", "targets", "release", "dev-test", "skills", "mcp", "staging-neutralize")) {
+if ($Command -notin @("upgrade-template", "verify-local", "template-status", "clean-project", "targets", "release", "dev-test", "skills", "mcp", "staging-neutralize")) {
   $schemaFiltered = @()
   for ($index = 0; $index -lt $Arguments.Count; $index++) {
     if ($Arguments[$index] -eq "--schema") {
@@ -566,6 +568,15 @@ try {
         Pop-Location
       }
       Exit-Team $targetsStatus
+    }
+    "clean-project" {
+      . (Join-Path $PSScriptRoot "resolve_python.ps1")
+      $python = Resolve-TeamPython
+      if ($null -eq $python) { Fail "Python 3.10 or newer is required to clean the project" }
+      $repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).Path
+      Assert-NativeArguments -Target "Python" -TargetPath $python.Path -Values @($Arguments)
+      & $python.Path @($python.Prefix) (Join-Path $PSScriptRoot "clean_project.py") --project-root $repoRoot @Arguments
+      Exit-Team $LASTEXITCODE
     }
     "template-status" {
       . (Join-Path $PSScriptRoot "resolve_python.ps1")

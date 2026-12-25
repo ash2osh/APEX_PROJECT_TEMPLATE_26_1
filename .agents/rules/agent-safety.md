@@ -44,6 +44,7 @@
   via a read-only query; production requires the exact name typed by the developer for
   that run. `release` refuses `deployed` bundles and refuses `patch` entries whose
   `baseSha256` disagrees with live target source. See `docs/release-workflow.md`.
+- `SQLCL_RESTRICTED=0` in `.env` removes a protection from release runs. Set it only when the developer asks for it, never to get past a refusal.
 - For standalone `deploy` and `staging-neutralize`, `-y` / `--yes` answers a staging or production `[y/N]` prompt only when the developer asked in the conversation for that run to be unattended. Production also needs `--confirm-target` with the name the developer typed for the run.
   `TEAM_ACK_FROM_STDIN` is retired and ignored; piped or redirected acknowledgments stay refused, and `--yes` is the recorded route.
 - Use `scripts/team.sh compare-schema` with exact names or object prefixes for

@@ -1,3 +1,4 @@
+import functools
 import json
 import os
 import re
@@ -195,7 +196,7 @@ class TeamCliTests(unittest.TestCase):
                 everyday = subprocess.run(command, cwd=ROOT, text=True, capture_output=True, check=False,
                                           env={**os.environ, "PROJECT_ENV_FILE": str(ROOT / ".env.example")}).stdout
                 self.assertIn("targets [--format text|json]", full)
-                self.assertIn("(except upgrade-template, verify-local, template-status, targets, release,", full)
+                self.assertIn("(except upgrade-template, verify-local, template-status, clean-project, targets, release,", full)
                 self.assertNotIn("targets", everyday)
 
     def test_release_list_and_new_need_no_env_in_both_wrappers(self) -> None:
@@ -789,6 +790,26 @@ class TeamCliTests(unittest.TestCase):
                 usage = subprocess.run([*command, "query"], text=True, capture_output=True, check=False, cwd=ROOT)
                 self.assertNotEqual(usage.returncode, 0)
                 self.assertIn("usage: scripts/team.", usage.stderr)
+
+    def test_clean_project_is_wired_into_both_wrappers_and_refuses_the_template_itself(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            # A checkout without a template lock, as the template repository is.
+            checkout = Path(temporary).resolve() / "my project [1]"
+            checkout.mkdir()
+            shutil.copytree(ROOT / "scripts", checkout / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
+            subprocess.run(["git", "init", "-q", str(checkout)], check=True, stdin=subprocess.DEVNULL)
+            entries = [[BASH, str(checkout / "scripts" / "team.sh")]]
+            pwsh = _test_subprocess_safety.working_pwsh()
+            if pwsh:
+                entries.append([pwsh, "-NoProfile", "-File", str(checkout / "scripts" / "team.ps1")])
+            for command in entries:
+                with self.subTest(entry=command[-1]):
+                    run = functools.partial(subprocess.run, text=True, capture_output=True, check=False, cwd=checkout, stdin=subprocess.DEVNULL)
+                    self.assertIn("clean-project [--apply]", run([*command, "--help"]).stdout)
+                    result = run([*command, "clean-project", "--apply"])
+                    self.assertEqual(2, result.returncode, result.stdout + result.stderr)
+                    self.assertIn("there is no .template-lock.json", result.stderr)
+                    self.assertEqual(2, run([*command, "clean-project", "--force"]).returncode)
 
     def test_no_command_lists_only_everyday_commands_and_help_lists_all(self) -> None:
         entries = [[BASH, str(ROOT / "scripts" / "team.sh")]]

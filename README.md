@@ -57,7 +57,7 @@ Each line names one route and links to the single place that owns its procedure.
 | Schema comparison | Read-only comparison of selected tables, views and code between DEV, staging and production (`compare-schema`, `compare-env`). |
 | Several schemas per workspace | Comma-separated lists in `.env` and `--schema`; apps and database copies are kept per schema, and bundles carry explicit schema entries. |
 | Staging and production | Per-app descriptors, explicit `--confirm-target` checks, and `--manual` to print a runbook for a DBA. |
-| Read-only database copy | `backup-db` mirrors tables with their triggers and sequences, and views, packages, procedures, functions, other triggers and synonyms (structure only, never data). Types, materialized views and separate indexes are not copied: the command names each one it left out. `backup-ords` adds an optional, read-only export of a schema's ORDS (REST) definition. |
+| Read-only database copy | `backup-db` mirrors tables with their triggers, sequences, separate indexes and materialized views, and views, packages, types, procedures, functions, other triggers and synonyms (structure only, never data). The command names each object it left out, such as a job, a database link or a vector index. `backup-ords` adds an optional, read-only export of a schema's ORDS (REST) definition. |
 | Safety built in | Every connection is identity-checked, production-looking names are caught, `release run` requires `--confirm-target` matching live `DB_UNIQUE_NAME`, file installs are all-or-nothing, and your uncommitted work is never overwritten. |
 | Template upgrades | `upgrade-template` updates the template's own files and never touches your apps, release bundles, database copy or `.env`. |
 | Knowledge graph | Optional Graphify index that links each app's pages, regions and processes to the tables and packages they use. |
@@ -536,6 +536,15 @@ commit that diff. A trigger is taken when its table or its own name starts with 
 `TABLES_PREFIXES` entry; add a prefix there for a project trigger on a table outside
 those prefixes.
 
+A project upgraded to a template version that mirrors types, materialized views and separate
+indexes needs no `.env` change. Its next `scripts/team.sh backup-db` adds
+`database/<SCHEMA>/types/`, `materialized_views/` and `indexes/`, and new rows in both
+manifests. A materialized view moves from `tables/` to `materialized_views/`, and the helper
+tables that Oracle keeps for a text or vector index (`DR$...`, `VECTOR$...`) leave `tables/`.
+Review and commit that diff. An index is taken when its table or its own name starts with a
+`TABLES_PREFIXES` entry; an index that a primary key or unique constraint created is part of
+its table's file.
+
 A project upgraded to a template version with ORDS support needs no `.env`
 change either: ORDS stays disabled until all three `ORDS_*` keys are added. The
 upgrade delivers the ORDS scripts, tests and [docs/ords-export.md](docs/ords-export.md)
@@ -634,6 +643,7 @@ unknown. Version and compatibility do not prove feature privileges or availabili
 | `scripts/team.sh deploy <id> --env <staging\|prod> [--manual] [--yes\|-y] [--confirm-target <db_unique_name>]` | Confirm a standalone promotion or print a DBA runbook. `--yes` accepts the prompt on staging; production needs `--confirm-target` with it. `--manual` takes neither flag. |
 | `scripts/team.sh staging-neutralize --capture\|--check\|--apply\|--restore FILE [--confirm-target <db_unique_name>] [--yes\|-y]` | Make a staging copy restored from production inert before testing: disable the project principals' scheduler jobs, the APEX jobs that send or call out, every active automation, and outbound network grants, through `STAGING_DBA_SQLCL_CONNECTION`. `--apply` and `--restore` need `--confirm-target`; `--apply` writes the undo file under `scratch/staging-neutralize/` before it changes anything, and keeps all of it when the run is cut off. A job that is already running is named, not stopped: see [Making a staging copy inert](docs/release-workflow.md#making-a-staging-copy-inert). |
 | `scripts/team.sh upgrade-template [--dry-run]` | Update template-owned files; never overwrites project files. |
+| `scripts/team.sh clean-project [--apply]` | List the tests, workflows, plans and change records that a new project inherited from the template; `--apply` removes them (staged, not committed). Files you wrote or changed stay. |
 | `scripts/team.sh verify-local [--format text\|json] [--live]` | Validate `.env`, the template manifest and lock, local template changes, application sources and deployment descriptors, and upgrade conflict copies, read-only and offline. `--live` also runs `doctor`. Exit 0 all good, 1 attention, 2 failure. Warns (exit code unchanged) when a configured staging or production profile has no matching app descriptor, or when a `production.json` descriptor would be ignored. |
 | `scripts/team.sh targets [--format text\|json]` | Show, offline and read-only, the schema, saved connection and login each operation uses, for every environment and every dev profile. It never connects or starts SQLcl. `--schema` is refused because the report lists every configured schema; a `REFUSED` row is the refusal the command would print. |
 | `scripts/team.sh template-status [--format text\|json]` | Compare template-owned files with the local lock; no network access by default. |

@@ -64,6 +64,8 @@ Commands:
   skills status [--format text|json]          Inspect repository workflow packs offline
   verify-local [--format text|json] [--live]
                                               Check .env, template lock, apps and descriptors offline (no database)
+  clean-project [--apply]                     List what a new project inherited from the template but does not need;
+                                              with --apply, remove it (staged, not committed)
   template-status [--format text|json] [--upstream --ref <ref>]
                                               Inspect local template drift; fetch upstream only when requested
   targets [--format text|json]                Show the schema, connection and login each operation uses (offline; no database)
@@ -71,7 +73,7 @@ Commands:
                                               Report, check, disable or undo a restored staging copy's jobs,
                                               APEX automations and network grants (DBA alias)
 Options:
-  --schema <NAME>                             Run one configured schema (except upgrade-template, verify-local, template-status, targets, release, dev-test, skills, mcp and staging-neutralize)
+  --schema <NAME>                             Run one configured schema (except upgrade-template, verify-local, template-status, clean-project, targets, release, dev-test, skills, mcp and staging-neutralize)
   --help                                      Show this help
 Environment:
   <ENV>_DBA_SQLCL_CONNECTION                   Read-only compare-env connection
@@ -113,7 +115,7 @@ command_name="$1"
 shift
 # --schema NAME is the one selection channel: strip it and export PROJECT_SCHEMA
 # so every child script's loader narrows to that schema.
-if [ "$command_name" != upgrade-template ] && [ "$command_name" != verify-local ] && [ "$command_name" != template-status ] && [ "$command_name" != targets ] && [ "$command_name" != release ] && [ "$command_name" != dev-test ] && [ "$command_name" != skills ] && [ "$command_name" != mcp ] && [ "$command_name" != staging-neutralize ]; then
+if [ "$command_name" != upgrade-template ] && [ "$command_name" != verify-local ] && [ "$command_name" != template-status ] && [ "$command_name" != clean-project ] && [ "$command_name" != targets ] && [ "$command_name" != release ] && [ "$command_name" != dev-test ] && [ "$command_name" != skills ] && [ "$command_name" != mcp ] && [ "$command_name" != staging-neutralize ]; then
   schema_filtered=()
   while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -435,6 +437,19 @@ case "$command_name" in
         ;;
     esac
     exec python3 "$verify_script" --repo-root "$verify_root" "$@"
+    ;;
+  clean-project)
+    clean_script="$REPO_ROOT/scripts/clean_project.py"
+    clean_root="$REPO_ROOT"
+    case "$(uname -s 2>/dev/null)" in
+      MINGW*|MSYS*|CYGWIN*)
+        if command -v cygpath >/dev/null 2>&1; then
+          clean_script="$(cygpath -m "$clean_script")"
+          clean_root="$(cygpath -m "$REPO_ROOT")"
+        fi
+        ;;
+    esac
+    exec python3 "$clean_script" --project-root "$clean_root" "$@"
     ;;
   template-status)
     drift_script="$REPO_ROOT/scripts/template_drift.py"

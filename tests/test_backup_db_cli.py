@@ -115,9 +115,9 @@ class BackupDbCliTests(unittest.TestCase):
             "elif [[ -n \"${FAKE_MANIFEST_TABLES:-}\" && \"$scope\" == tables ]]; then\n"
             "  printf '%s' \"$FAKE_MANIFEST_TABLES\" > \"database/$spool_schema/manifest-$scope.txt\"\n"
             "elif [[ \"$scope\" == tables ]]; then\n"
-            "  printf 'SEQUENCE=0\\nTABLE=1\\nTRIGGER=0\\n' > \"database/$spool_schema/manifest-$scope.txt\"\n"
+            "  printf 'INDEX=0\\nMATERIALIZED VIEW=0\\nSEQUENCE=0\\nTABLE=1\\nTRIGGER=0\\n' > \"database/$spool_schema/manifest-$scope.txt\"\n"
             "else\n"
-            "  printf 'FUNCTION=0\\nPACKAGE=0\\nPACKAGE BODY=0\\nPROCEDURE=0\\nSYNONYM=0\\nTRIGGER=0\\nVIEW=1\\n' > \"database/$spool_schema/manifest-$scope.txt\"\n"
+            "  printf 'FUNCTION=0\\nPACKAGE=0\\nPACKAGE BODY=0\\nPROCEDURE=0\\nSYNONYM=0\\nTRIGGER=0\\nTYPE=0\\nTYPE BODY=0\\nVIEW=1\\n' > \"database/$spool_schema/manifest-$scope.txt\"\n"
             "fi\n",
             encoding="utf-8",
         )
@@ -150,10 +150,10 @@ class BackupDbCliTests(unittest.TestCase):
     def assert_dollar_schema_mirror_installed(self, script: Path, output: str) -> None:
         mirror = script.parents[1] / "database" / "DEMO$"
         self.assertTrue(mirror.is_dir(), output)
-        self.assertEqual((mirror / "manifest-tables.txt").read_text(encoding="utf-8"), "SEQUENCE=0\nTABLE=1\nTRIGGER=0\n")
+        self.assertEqual((mirror / "manifest-tables.txt").read_text(encoding="utf-8"), "INDEX=0\nMATERIALIZED VIEW=0\nSEQUENCE=0\nTABLE=1\nTRIGGER=0\n")
         self.assertEqual(
             (mirror / "manifest-code.txt").read_text(encoding="utf-8"),
-            "FUNCTION=0\nPACKAGE=0\nPACKAGE BODY=0\nPROCEDURE=0\nSYNONYM=0\nTRIGGER=0\nVIEW=1\n",
+            "FUNCTION=0\nPACKAGE=0\nPACKAGE BODY=0\nPROCEDURE=0\nSYNONYM=0\nTRIGGER=0\nTYPE=0\nTYPE BODY=0\nVIEW=1\n",
         )
         self.assertTrue((mirror / "tables" / "FAKE_TABLE.sql").is_file())
         self.assertTrue((mirror / "views" / "FAKE_VIEW.sql").is_file())
@@ -177,12 +177,12 @@ class BackupDbCliTests(unittest.TestCase):
 
     def assert_malformed_manifest_refused_and_old_mirror_preserved(self, powershell: bool) -> None:
         malformed_cases = [
-            ("negative_count", "FUNCTION=0\nPACKAGE=0\nPACKAGE BODY=0\nPROCEDURE=0\nSYNONYM=0\nTRIGGER=-1\nVIEW=1\n"),
-            ("duplicate_row", "FUNCTION=0\nPACKAGE=0\nPACKAGE BODY=0\nPROCEDURE=0\nSYNONYM=0\nTRIGGER=0\nVIEW=1\nTRIGGER=0\n"),
-            ("unknown_type", "FUNCTION=0\nPACKAGE=0\nPACKAGE BODY=0\nPROCEDURE=0\nSYNONYM=0\nTRIGGER=0\nVIEW=1\nUNKNOWN=0\n"),
-            ("missing_row", "FUNCTION=0\nPACKAGE=0\nPACKAGE BODY=0\nPROCEDURE=0\nSYNONYM=0\nVIEW=1\n"),
-            ("count_mismatch", "FUNCTION=0\nPACKAGE=0\nPACKAGE BODY=0\nPROCEDURE=0\nSYNONYM=0\nTRIGGER=0\nVIEW=2\n"),
-            ("non_ascii_separator", "FUNCTION=0\nPACKAGE=0\nPACKAGE BODY=0\nPROCEDURE=0\nSYNONYM=0\nTRIGGER=0\nVIEW=1\u0085\n"),
+            ("negative_count", "FUNCTION=0\nPACKAGE=0\nPACKAGE BODY=0\nPROCEDURE=0\nSYNONYM=0\nTRIGGER=-1\nTYPE=0\nTYPE BODY=0\nVIEW=1\n"),
+            ("duplicate_row", "FUNCTION=0\nPACKAGE=0\nPACKAGE BODY=0\nPROCEDURE=0\nSYNONYM=0\nTRIGGER=0\nTYPE=0\nTYPE BODY=0\nVIEW=1\nTRIGGER=0\n"),
+            ("unknown_type", "FUNCTION=0\nPACKAGE=0\nPACKAGE BODY=0\nPROCEDURE=0\nSYNONYM=0\nTRIGGER=0\nTYPE=0\nTYPE BODY=0\nVIEW=1\nUNKNOWN=0\n"),
+            ("missing_row", "FUNCTION=0\nPACKAGE=0\nPACKAGE BODY=0\nPROCEDURE=0\nSYNONYM=0\nTYPE=0\nTYPE BODY=0\nVIEW=1\n"),
+            ("count_mismatch", "FUNCTION=0\nPACKAGE=0\nPACKAGE BODY=0\nPROCEDURE=0\nSYNONYM=0\nTRIGGER=0\nTYPE=0\nTYPE BODY=0\nVIEW=2\n"),
+            ("non_ascii_separator", "FUNCTION=0\nPACKAGE=0\nPACKAGE BODY=0\nPROCEDURE=0\nSYNONYM=0\nTRIGGER=0\nTYPE=0\nTYPE BODY=0\nVIEW=1\u0085\n"),
         ]
         for name, manifest_code in malformed_cases:
             with self.subTest(case=name):
@@ -202,7 +202,7 @@ class BackupDbCliTests(unittest.TestCase):
         valid_code = "\v\f\r\n" + "".join(
             f"\v{kind}\f=\v{count}\f\r\n"
             for kind, count in (("FUNCTION", 0), ("PACKAGE", 0), ("PACKAGE BODY", 0),
-                                ("PROCEDURE", 0), ("SYNONYM", 0), ("TRIGGER", 0), ("VIEW", 1))
+                                ("PROCEDURE", 0), ("SYNONYM", 0), ("TRIGGER", 0), ("TYPE", 0), ("TYPE BODY", 0), ("VIEW", 1))
         )
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -273,17 +273,17 @@ class BackupDbCliTests(unittest.TestCase):
         "triggers/OLD_TRIGGER.sql": "CREATE TRIGGER OLD_TRIGGER;\n",
         "views/OLD_VIEW.sql": "CREATE VIEW OLD_VIEW AS SELECT 1 AS ID FROM dual;\n",
         "packages/OLD_PACKAGE.sql": "CREATE PACKAGE OLD_PACKAGE AS END;\n",
-        "manifest-code.txt": "FUNCTION=0\nPACKAGE=1\nPACKAGE BODY=0\nPROCEDURE=0\nSYNONYM=0\nTRIGGER=0\nVIEW=1\n",
+        "manifest-code.txt": "FUNCTION=0\nPACKAGE=1\nPACKAGE BODY=0\nPROCEDURE=0\nSYNONYM=0\nTRIGGER=0\nTYPE=0\nTYPE BODY=0\nVIEW=1\n",
         "ords/OLD_MODULE.json": '{"module": "old"}\n',
     }
     # What the fake SQLcl in make_checkout writes for each scope.
     TABLES_OUTPUT = {
         "tables/FAKE_TABLE.sql": "CREATE FAKE OBJECT;\n",
-        "manifest-tables.txt": "SEQUENCE=0\nTABLE=1\nTRIGGER=0\n",
+        "manifest-tables.txt": "INDEX=0\nMATERIALIZED VIEW=0\nSEQUENCE=0\nTABLE=1\nTRIGGER=0\n",
     }
     CODE_OUTPUT = {
         "views/FAKE_VIEW.sql": "CREATE FAKE OBJECT;\n",
-        "manifest-code.txt": "FUNCTION=0\nPACKAGE=0\nPACKAGE BODY=0\nPROCEDURE=0\nSYNONYM=0\nTRIGGER=0\nVIEW=1\n",
+        "manifest-code.txt": "FUNCTION=0\nPACKAGE=0\nPACKAGE BODY=0\nPROCEDURE=0\nSYNONYM=0\nTRIGGER=0\nTYPE=0\nTYPE BODY=0\nVIEW=1\n",
     }
 
     def committed(self, *paths: str) -> dict[str, str]:
@@ -466,8 +466,8 @@ class BackupDbCliTests(unittest.TestCase):
                 extra_env={
                     "FAKE_SHARED_TRIGGER": "1",
                     # Each scope's manifest counts the shared trigger, so only the merge can refuse it.
-                    "FAKE_MANIFEST_TABLES": "SEQUENCE=0\nTABLE=1\nTRIGGER=1\n",
-                    "FAKE_MANIFEST_CODE": "FUNCTION=0\nPACKAGE=0\nPACKAGE BODY=0\nPROCEDURE=0\nSYNONYM=0\nTRIGGER=1\nVIEW=1\n",
+                    "FAKE_MANIFEST_TABLES": "INDEX=0\nMATERIALIZED VIEW=0\nSEQUENCE=0\nTABLE=1\nTRIGGER=1\n",
+                    "FAKE_MANIFEST_CODE": "FUNCTION=0\nPACKAGE=0\nPACKAGE BODY=0\nPROCEDURE=0\nSYNONYM=0\nTRIGGER=1\nTYPE=0\nTYPE BODY=0\nVIEW=1\n",
                 },
             )
             self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
