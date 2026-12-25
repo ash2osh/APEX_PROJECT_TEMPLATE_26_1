@@ -42,7 +42,7 @@ What each folder is for:
 | Folder or file | What it holds | Who changes it |
 | --- | --- | --- |
 | `apps/<SCHEMA>/<app-id>/` | One APEX app as APEXlang (`.apx`) files | `export` writes it; you edit it and `publish` it |
-| `database/<SCHEMA>/` | A read-only copy of your tables, views, code and synonyms (and, when configured, `ords/schema.sql`, the ORDS REST definition) | `backup-db` (and `backup-ords`) writes it; never edit by hand |
+| `database/<SCHEMA>/` | A read-only copy of your tables, indexes, views, types, code and synonyms (and, when configured, `ords/schema.sql`, the ORDS REST definition) | `backup-db` (and `backup-ords`) writes it; never edit by hand |
 | `releases/<slug>/` | Lean 6-step release bundles (`release.json`, `01-ddl/`, `02-code/`, `03-ords/`, `04-verify/`) | you and `scripts/team.sh release` |
 | `app_context/` | Notes about each app, for AI assistants | you |
 | `.env` | Literal configuration and SQLcl saved connection names (no credentials) | you; review and keep it in your own Git repository |
@@ -208,33 +208,28 @@ files and resolve them before continuing. Keep the generated
 of installed template files. Review and commit the upgrade result in your own
 repository before cleaning it.
 
-Then perform the cleanup from file-level provenance, not broad directory sweeps:
-never delete a file simply because it lives under `tests/`, `.github/` or
-`docs/superpowers/`. Review each file against `template-manifest.json` and
-`.template-lock.json`:
+Then let the template list what it left in your project. This changes nothing:
 
 ```bash
-# Workflows: list what this repository ships, then remove only the inherited template-maintenance workflows.
-# A project's own workflow, for example a deployment workflow, must be listed and kept before anything is removed.
-# Never remove by glob.
-git ls-files .github
-git rm --ignore-unmatch .github/workflows/template-checks.yml .github/dependabot.yml
-# Tests: the lock records each test the upgrade installed from the template. A project's own regression tests
-# are not in the lock. List the recorded tests, then remove by name only the inherited ones you reviewed.
-python3 -c 'import json; print("\n".join(sorted(p for p in json.load(open(".template-lock.json"))["files"] if p.startswith("tests/"))))'
-# Example, one reviewed path at a time: git rm --ignore-unmatch -- tests/test_name.py
-# Planning documents: docs/superpowers/ holds the template's historical plans (templateOnly in the manifest, so
-# upgrade-template does not install them). Remove only those by name after review; keep plans your project wrote.
-# Daily change records: a clone inherits the template's dated folders under ai_generate/ (each has a WALKTHROUGH.md,
-# and some have other files). Review each folder that `git ls-files ai_generate` lists, then remove it by name, one
-# command per folder, for example:
-git rm -r --ignore-unmatch ai_generate/2026-11-14
-# Keep ai_generate/.gitkeep and any folder the project wrote itself. Never remove by glob.
-# The shared-core stamp belongs to the template repository's shared-core check. A project created from the
-# template inherits it, but it is not part of a downstream project; upgrade-template never ships it.
-git rm --ignore-unmatch .core-stamp.json
+scripts/team.sh clean-project
+```
+
+Review the list, then remove what it names:
+
+```bash
+scripts/team.sh clean-project --apply
 git status --short
 ```
+
+The command lists the template's own tests, workflows, Dependabot file, planning
+documents, dated `ai_generate/` folders and `.core-stamp.json`. It fetches the template's history from the
+source in `.template-lock.json` and names a file only when the template once had exactly that content at that
+path. A file you wrote is never listed. A file you changed, and a test helper or fixture that one of your own
+tests uses, is shown as `KEEP` with the reason. `--apply` removes the listed files and stages the removal; you
+commit it. Until then `git restore --staged --worktree .` brings everything back.
+
+To remove a kept file as well, use `git rm` with its name. Never delete a file simply because it lives under
+`tests/`, `.github/` or `docs/superpowers/`.
 
 Explicitly preserve:
 - Project-specific regression and unit tests in `tests/`, including any file the project added or depends on
@@ -244,8 +239,8 @@ Explicitly preserve:
 - Daily change records the project wrote under `ai_generate/`, and `ai_generate/.gitkeep`
 
 Keep `scripts/`, operational documentation, `.agents/`, `.claude/`,
-`template-manifest.json` and `.template-lock.json`; remove `.core-stamp.json`
-as shown above. Configure the credential-free root `.env` in step 6 and keep it
+`template-manifest.json` and `.template-lock.json`; `.core-stamp.json`
+goes with the cleanup. Configure the credential-free root `.env` in step 6 and keep it
 in your own Git repository after validation. Review the cleanup, commit it, and
 then push to your downstream remote.
 

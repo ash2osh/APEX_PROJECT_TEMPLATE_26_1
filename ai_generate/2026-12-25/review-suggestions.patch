@@ -1,0 +1,158 @@
+diff --git a/.env.example b/.env.example
+index a6aa32b..67d3d00 100644
+--- a/.env.example
++++ b/.env.example
+@@ -65,12 +65,17 @@ CODE_EXPECTED_USER=DEMO
+ # PROD_MIGRATION_SQLCL_CONNECTION=data-prod,api-prod
+ # PROD_MIGRATION_EXPECTED_USER=DATA_DEPLOYER,API_DEPLOYER
+ 
+-# Deployments keep a few SQLcl processes running and reuse their database sessions,
+-# instead of starting SQLcl for every script (see docs/sqlcl-sessions.md).
++# release run and compare-schema keep SQLcl processes running and reuse their database
++# sessions, instead of starting SQLcl for every script (see docs/sqlcl-sessions.md).
+ # 0 = one SQLcl per script. Readers: 1-4 concurrent read-only sessions per connection.
+ # SQLCL_PERSISTENT_SESSIONS=1
+ # SQLCL_POOL_MAX_READERS=2
+ 
++# 1 (default) = SQLcl itself refuses host commands, spooling and nested scripts while it applies
++# or verifies a release. 0 = it does not, and release files may use @file, @@file and START file.
++# See "What a bundle file may contain" in docs/release-workflow.md before you set 0.
++# SQLCL_RESTRICTED=1
++
+ # Optional ORDS (REST) metadata mirror profile for `backup-ords`. Leave all three
+ # commented out to keep ORDS disabled; configure all three or none. The saved
+ # connection must log in as the REST schema owner: ORDS_EXPECTED_USER must equal
+diff --git a/.graphifyignore b/.graphifyignore
+index c75901a..44cd9e3 100644
+--- a/.graphifyignore
++++ b/.graphifyignore
+@@ -9,6 +9,8 @@
+ /app_context/README.md
+ /database/**/manifest-code.txt
+ /database/**/manifest-tables.txt
++# Graphify names every index after its schema, so index files only add noise.
++/database/**/indexes/
+ 
+ /apps/**/.apex/
+ /apps/**/deployments/
+diff --git a/scripts/graphify_apexlang_extractor.py b/scripts/graphify_apexlang_extractor.py
+index 2c60150..8b08aee 100644
+--- a/scripts/graphify_apexlang_extractor.py
++++ b/scripts/graphify_apexlang_extractor.py
+@@ -258,6 +258,9 @@ class DatabaseMirror:
+                     entry["tables"].setdefault(
+                         file.stem.upper(), make_id(file_id, schema_dir.name, file.stem)
+                     )
++            # Graphify finds no object in CREATE MATERIALIZED VIEW, so the file stands for it, as for a package.
++            for file in cls._sql_files(schema_dir / "materialized_views"):
++                entry["tables"].setdefault(file.stem.upper(), make_id(file.relative_to(root).with_suffix("").as_posix()))
+             for file in cls._sql_files(schema_dir / "packages"):
+                 name = file.stem.upper()
+                 for suffix in ("_SPEC", "_BODY"):
+@@ -1216,7 +1219,7 @@ def _augment_mirror_sql(path: Path, result: dict, mirror: DatabaseMirror) -> Non
+                 emit_dependencies(handler_id, handler_sql, line)
+         return
+ 
+-    if folder in {"packages", "views", "triggers", "functions", "procedures"}:
++    if folder in {"packages", "views", "triggers", "functions", "procedures", "materialized_views", "types"}:
+         owner_id = file_nid if folder == "packages" else _sql_object_node_id(result, path)
+         if folder == "packages" and path.stem.upper().endswith("_BODY"):
+             pkg_name = path.stem.upper()[: -len("_BODY")]
+diff --git a/scripts/team.ps1 b/scripts/team.ps1
+index 75bc488..f0f6c0f 100644
+--- a/scripts/team.ps1
++++ b/scripts/team.ps1
+@@ -116,6 +116,8 @@ Commands:
+   skills status [--format text|json]          Inspect repository workflow packs offline
+   verify-local [--format text|json] [--live]
+                                               Check .env, template lock, apps and descriptors offline (no database)
++  clean-project [--apply]                     List what a new project inherited from the template but does not need;
++                                              with --apply, remove it (staged, not committed)
+   template-status [--format text|json] [--upstream --ref <ref>]
+                                               Inspect local template drift; fetch upstream only when requested
+   targets [--format text|json]                Show the schema, connection and login each operation uses (offline; no database)
+@@ -123,7 +125,7 @@ Commands:
+                                               Report, check, disable or undo a restored staging copy's jobs,
+                                               APEX automations and network grants (DBA alias)
+ Options:
+-  --schema <NAME>                             Run one configured schema (except upgrade-template, verify-local, template-status, targets, release, dev-test, skills, mcp and staging-neutralize)
++  --schema <NAME>                             Run one configured schema (except upgrade-template, verify-local, template-status, clean-project, targets, release, dev-test, skills, mcp and staging-neutralize)
+   --help                                      Show this help
+ Environment:
+   <ENV>_DBA_SQLCL_CONNECTION                   Read-only compare-env connection
+@@ -288,7 +290,7 @@ if ($Command -in @("--help", "-h")) {
+ 
+ # --schema NAME is the one selection channel: strip it and set PROJECT_SCHEMA so
+ # every child script's loader narrows to that schema.
+-if ($Command -notin @("upgrade-template", "verify-local", "template-status", "targets", "release", "dev-test", "skills", "mcp", "staging-neutralize")) {
++if ($Command -notin @("upgrade-template", "verify-local", "template-status", "clean-project", "targets", "release", "dev-test", "skills", "mcp", "staging-neutralize")) {
+   $schemaFiltered = @()
+   for ($index = 0; $index -lt $Arguments.Count; $index++) {
+     if ($Arguments[$index] -eq "--schema") {
+@@ -567,6 +569,15 @@ try {
+       }
+       Exit-Team $targetsStatus
+     }
++    "clean-project" {
++      . (Join-Path $PSScriptRoot "resolve_python.ps1")
++      $python = Resolve-TeamPython
++      if ($null -eq $python) { Fail "Python 3.10 or newer is required to clean the project" }
++      $repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).Path
++      Assert-NativeArguments -Target "Python" -TargetPath $python.Path -Values @($Arguments)
++      & $python.Path @($python.Prefix) (Join-Path $PSScriptRoot "clean_project.py") --project-root $repoRoot @Arguments
++      Exit-Team $LASTEXITCODE
++    }
+     "template-status" {
+       . (Join-Path $PSScriptRoot "resolve_python.ps1")
+       $python = Resolve-TeamPython
+diff --git a/scripts/team.sh b/scripts/team.sh
+index f4c90e7..5e65444 100755
+--- a/scripts/team.sh
++++ b/scripts/team.sh
+@@ -64,6 +64,8 @@ Commands:
+   skills status [--format text|json]          Inspect repository workflow packs offline
+   verify-local [--format text|json] [--live]
+                                               Check .env, template lock, apps and descriptors offline (no database)
++  clean-project [--apply]                     List what a new project inherited from the template but does not need;
++                                              with --apply, remove it (staged, not committed)
+   template-status [--format text|json] [--upstream --ref <ref>]
+                                               Inspect local template drift; fetch upstream only when requested
+   targets [--format text|json]                Show the schema, connection and login each operation uses (offline; no database)
+@@ -71,7 +73,7 @@ Commands:
+                                               Report, check, disable or undo a restored staging copy's jobs,
+                                               APEX automations and network grants (DBA alias)
+ Options:
+-  --schema <NAME>                             Run one configured schema (except upgrade-template, verify-local, template-status, targets, release, dev-test, skills, mcp and staging-neutralize)
++  --schema <NAME>                             Run one configured schema (except upgrade-template, verify-local, template-status, clean-project, targets, release, dev-test, skills, mcp and staging-neutralize)
+   --help                                      Show this help
+ Environment:
+   <ENV>_DBA_SQLCL_CONNECTION                   Read-only compare-env connection
+@@ -113,7 +115,7 @@ command_name="$1"
+ shift
+ # --schema NAME is the one selection channel: strip it and export PROJECT_SCHEMA
+ # so every child script's loader narrows to that schema.
+-if [ "$command_name" != upgrade-template ] && [ "$command_name" != verify-local ] && [ "$command_name" != template-status ] && [ "$command_name" != targets ] && [ "$command_name" != release ] && [ "$command_name" != dev-test ] && [ "$command_name" != skills ] && [ "$command_name" != mcp ] && [ "$command_name" != staging-neutralize ]; then
++if [ "$command_name" != upgrade-template ] && [ "$command_name" != verify-local ] && [ "$command_name" != template-status ] && [ "$command_name" != clean-project ] && [ "$command_name" != targets ] && [ "$command_name" != release ] && [ "$command_name" != dev-test ] && [ "$command_name" != skills ] && [ "$command_name" != mcp ] && [ "$command_name" != staging-neutralize ]; then
+   schema_filtered=()
+   while [ "$#" -gt 0 ]; do
+     case "$1" in
+@@ -436,6 +438,19 @@ case "$command_name" in
+     esac
+     exec python3 "$verify_script" --repo-root "$verify_root" "$@"
+     ;;
++  clean-project)
++    clean_script="$REPO_ROOT/scripts/clean_project.py"
++    clean_root="$REPO_ROOT"
++    case "$(uname -s 2>/dev/null)" in
++      MINGW*|MSYS*|CYGWIN*)
++        if command -v cygpath >/dev/null 2>&1; then
++          clean_script="$(cygpath -m "$clean_script")"
++          clean_root="$(cygpath -m "$REPO_ROOT")"
++        fi
++        ;;
++    esac
++    exec python3 "$clean_script" --project-root "$clean_root" "$@"
++    ;;
+   template-status)
+     drift_script="$REPO_ROOT/scripts/template_drift.py"
+     drift_root="$REPO_ROOT"

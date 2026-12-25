@@ -9,6 +9,8 @@
 /app_context/README.md
 /database/**/manifest-code.txt
 /database/**/manifest-tables.txt
+# Graphify names every index after its schema, so index files only add noise.
+/database/**/indexes/
 
 /apps/**/.apex/
 /apps/**/deployments/

@@ -122,6 +122,22 @@ class SqlLinkTests(_Corpus):
         result = self.run_linked(path, [{"id": "file", "label": path.name, "source_file": str(path)}], [])
         self.assertEqual(len(self.edges(result, "calls")), 1)
 
+    def test_a_materialized_view_is_read_through_its_file_and_reads_its_tables(self) -> None:
+        # Graphify's SQL parser finds no object in CREATE MATERIALIZED VIEW, so its file stands for it, as for a package.
+        self.write("database/HR/tables/EMP.sql", 'CREATE TABLE "HR"."EMP" ("ID" NUMBER);\n')
+        path = self.write("database/HR/materialized_views/EMP_MV.sql", 'CREATE MATERIALIZED VIEW "HR"."EMP_MV" ("ID")\n  AS select id from emp;\n')
+        reads = [target for _, target in self.edges(self.page("        source {\n          type: sqlQuery\n          sqlQuery:\n            ```sql\n            select id from emp_mv\n            ```\n        }\n"), "reads_from")]
+        self.assertEqual(["database_hr_materialized_views_emp_mv"], reads)
+        result = self.run_linked(path, [{"id": "file", "label": path.name, "source_file": str(path)}], [])
+        self.assertEqual([("file", "database_hr_tables_emp_hr_emp")], self.edges(result, "reads_from"))
+        self.assertEqual([], self.edges(result, "calls"))
+
+    def test_a_type_body_links_to_what_it_uses(self) -> None:
+        self.write("database/HR/packages/HR_API_SPEC.sql", 'CREATE PACKAGE "HR"."HR_API" AS END;\n/\n')
+        path = self.write("database/HR/types/EMP_T_BODY.sql", 'CREATE TYPE BODY "HR"."EMP_T" AS\n  MEMBER PROCEDURE p IS BEGIN HR_API.q(1); END;\nEND;\n/\n')
+        result = self.run_linked(path, [{"id": "file", "label": path.name, "source_file": str(path)}], [])
+        self.assertEqual([("file", "database_hr_packages_hr_api_spec")], self.edges(result, "calls"))
+
     def test_dependencies_a_member_already_has_are_not_repeated_on_the_file(self) -> None:
         self.write("database/HR/tables/EMP.sql", 'CREATE TABLE "HR"."EMP" ("ID" NUMBER);\n')
         path = self.write(

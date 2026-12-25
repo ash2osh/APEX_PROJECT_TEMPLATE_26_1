@@ -258,6 +258,9 @@ class DatabaseMirror:
                     entry["tables"].setdefault(
                         file.stem.upper(), make_id(file_id, schema_dir.name, file.stem)
                     )
+            # Graphify finds no object in CREATE MATERIALIZED VIEW, so the file stands for it, as for a package.
+            for file in cls._sql_files(schema_dir / "materialized_views"):
+                entry["tables"].setdefault(file.stem.upper(), make_id(file.relative_to(root).with_suffix("").as_posix()))
             for file in cls._sql_files(schema_dir / "packages"):
                 name = file.stem.upper()
                 for suffix in ("_SPEC", "_BODY"):
@@ -1216,7 +1219,7 @@ def _augment_mirror_sql(path: Path, result: dict, mirror: DatabaseMirror) -> Non
                 emit_dependencies(handler_id, handler_sql, line)
         return
 
-    if folder in {"packages", "views", "triggers", "functions", "procedures"}:
+    if folder in {"packages", "views", "triggers", "functions", "procedures", "materialized_views", "types"}:
         owner_id = file_nid if folder == "packages" else _sql_object_node_id(result, path)
         if folder == "packages" and path.stem.upper().endswith("_BODY"):
             pkg_name = path.stem.upper()[: -len("_BODY")]
